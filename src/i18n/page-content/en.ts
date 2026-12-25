@@ -290,29 +290,29 @@ export const en: PageContent = {
       intro: [
         {
           type: "text",
-          text: "Compress a JPEG, HEIC, WebP, or PNG image toward a fixed 500KB target with one tap — there's no target size to configure.",
+          text: "Need an image for a form with a 500KB upload limit? Select your image and compress it toward 500,000 bytes without setting a target. Check the output against the form's requirements before uploading.",
         },
       ],
       featuresHeading: FEATURES_HEADING,
       features: [
         "Accepts JPEG, HEIC/HEIF (converted to JPEG first), WebP, and PNG on one page.",
         "Uses a fixed target of exactly 500KB (500,000 bytes) for every file — there's nothing to set.",
-        "Keeps the source format: JPEG/HEIC stays JPEG, WebP stays WebP, PNG stays PNG.",
+        "JPEG, WebP, and PNG keep their formats. HEIC/HEIF is converted to JPEG first.",
         "Processes files one at a time even when formats are mixed, so results stay predictable.",
       ],
       howToHeading: HOW_TO_HEADING,
       howToSteps: [
         "Select one or more JPEG, HEIC/HEIF, WebP, or PNG images.",
         "Press compress for each file — the 500KB target is applied automatically.",
-        "Check the resulting file size and preview.",
-        "Download the result, or try a different tool if the target wasn't reached.",
+        "Check the output size, format, pixel dimensions, and preview.",
+        "Save a result that meets the form's requirements. Do not submit an over-limit result as meeting the size requirement.",
       ],
       limitationsHeading: LIMITATIONS_HEADING,
       limitations: [
-        "500KB means exactly 500,000 bytes, not 512 KiB, and reaching it is not guaranteed for every image.",
+        "The fixed target is 500KB (500,000 bytes). For comparison, 500 KiB is 512,000 bytes. Reaching the target or less is not guaranteed, and compression can reduce pixel dimensions.",
         "PNG compression uses color-count reduction, which can visibly change semi-transparent or gradient areas.",
         "Animated WebP and animated PNG (APNG) are both unsupported.",
-        "If your original file is already under 500KB, it's returned unchanged rather than re-encoded.",
+        "Valid, supported JPEG, WebP, and PNG files already at or below 500,000 bytes aren't re-encoded. HEIC/HEIF still converts to JPEG first, regardless of its original size.",
         "The target size can't be changed on this page — use compress to a target size or PNG target-size compression if you need a different limit.",
       ],
       technicalNote: [],
@@ -320,22 +320,23 @@ export const en: PageContent = {
       specs: [],
       privacyHeading: PRIVACY_HEADING,
       privacyNote:
-        "Every format is compressed in a Dedicated Worker in your browser; nothing is uploaded to a server.",
+        "Selected images are processed on your device and are not uploaded to a LimiFile server.",
       faqHeading: FAQ_HEADING,
       faq: [
         {
-          question: "Why is the target fixed at 500KB?",
+          question: "Can I submit my result if it's 500KB or less?",
           answer:
-            "This page is built for a quick, no-configuration result. If you need a different size, use compress to a target size or PNG target-size compression, which let you set your own value.",
+            "Not necessarily. Check the form's accepted formats, pixel dimensions, and exact size limit. If it requires less than 500KB (500,000 bytes), a file of exactly 500,000 bytes does not qualify.",
         },
         {
           question: "Does compressing a PNG here ever convert it to WebP?",
           answer:
-            "No. PNG stays PNG on this page; it's never automatically converted to another format.",
+            "No. This page keeps PNG as PNG. If your form requires JPG, use PNG to JPG and check the converted file size before uploading.",
         },
         {
-          question: "What if my image is already smaller than 500KB?",
-          answer: "It's returned as-is without being re-encoded.",
+          question: "What if my image is already 500KB or less?",
+          answer:
+            "Valid, supported JPEG, WebP, and PNG files at or below 500,000 bytes are returned without re-encoding. HEIC/HEIF still converts to JPEG first, regardless of its original size.",
         },
         {
           question: "Can I mix JPEG and PNG files in the same batch?",
@@ -343,15 +344,16 @@ export const en: PageContent = {
             "Yes. Each file is compressed with the engine that matches its format, one file at a time.",
         },
         {
-          question: "Is reaching 500KB guaranteed?",
+          question: "What if my image still exceeds 500KB?",
           answer:
-            "No — for some images, especially already-compressed or high-detail ones, the target may not be reachable.",
+            "Check for a warning that the target was not met. A PNG result may still be available to save, but if it's over the limit, it does not meet the size requirement. For a strict limit, check the saved file's exact byte count: a rounded label of 500 KB can hide a file just over 500,000 bytes. If the form allows it, try a source image with smaller pixel dimensions.",
         },
       ],
       relatedHeading: RELATED_HEADING,
       relatedLinks: [
-        { page: "compress-image", label: "Compress to a target size" },
-        { page: "compress-png", label: "PNG target-size compression" },
+        { page: "compress-image", label: "Set a different limit for JPEG, HEIC, or WebP" },
+        { page: "compress-png", label: "Set a different limit and keep PNG" },
+        { page: "png-to-jpg", label: "Convert PNG to JPG if your form requires JPG" },
       ],
       popularSizesHeading: POPULAR_SIZES_HEADING,
       popularSizesLinks: [
