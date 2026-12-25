@@ -38,14 +38,14 @@ export const en: Record<ToolPageKey, ToolContent> = {
     seoTitle: "Resize or Compress an Image to a Target Size | LimiFile",
   },
   "compress-image-to-500kb": {
-    heading: "Compress an image under 500KB",
+    heading: "Compress an image to 500KB or less",
     description:
-      "Compress JPEG, HEIC, WebP, or PNG images toward a fixed 500KB (500,000-byte) target with one tap. Format is preserved; your images stay on your device.",
+      "Aim for 500KB (500,000 bytes) or less in your browser. Compress JPEG, HEIC, WebP, or PNG, and check the output size, format, and dimensions before uploading.",
     navLabel: "500KB compression",
-    cardTitle: "Compress under 500KB",
-    cardDescription: "Compress JPEG, HEIC, WebP, and PNG images under 500KB with one tap.",
+    cardTitle: "Compress to 500KB or less",
+    cardDescription: "Aim for 500KB or less when compressing JPEG, HEIC, WebP, or PNG images.",
     formats: "JPEG/HEIC/WebP/PNG",
-    seoTitle: "Compress an Image to Under 500KB | LimiFile",
+    seoTitle: "Compress Images to 500KB or Less for Upload | LimiFile",
   },
   "compress-image-to-20kb": {
     heading: "Compress & resize an image to 20KB",
