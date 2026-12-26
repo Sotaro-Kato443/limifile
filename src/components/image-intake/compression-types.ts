@@ -62,7 +62,8 @@ export type CompressionJobStatus =
   | { kind: "processing"; progress: CompressionProgress }
   | { kind: "done"; result: CompressionResult }
   | { kind: "error"; reason: CompressionFailureReason; message: string }
-  | { kind: "cancelled" };
+  | { kind: "cancelled" }
+  | { kind: "needs-reprocess" };
 
 export interface CompressionJob {
   target: CompressionTarget;

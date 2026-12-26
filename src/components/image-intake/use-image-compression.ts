@@ -129,6 +129,7 @@ export interface UseImageCompressionResult {
   eligibilityFor(item: IntakeItem): CompressionEligibility;
   startCompression(item: IntakeItem, target: CompressionTarget): void;
   cancelCompression(itemId: string): void;
+  invalidateForTargetChange(itemId: string): void;
   /** アイテム削除時に呼ぶ。実行中/待機中のジョブをキャンセルし、Object URLを解放する */
   removeJob(itemId: string): void;
   /** 全消去時に呼ぶ */
@@ -178,6 +179,9 @@ export function useImageCompression(
 
   // アイテムIDごとのrequest generation。バージョンが一致しない継続処理は全て無視する。
   const requestVersionsRef = useRef<Record<string, number>>({});
+  // A handler from a previous render may still hold a terminal job. Never revoke or
+  // invalidate a newer request/URL on the basis of that old render.
+  const jobVersionsRef = useRef(new WeakMap<CompressionJob, number>());
 
   // startCompressionが呼ばれた順にclient.enqueue()を呼ぶことを保証するためのチェーン
   const enqueueOrderChainRef = useRef<Promise<void>>(Promise.resolve());
@@ -197,6 +201,7 @@ export function useImageCompression(
   }, []);
 
   const updateJob = useCallback((itemId: string, job: CompressionJob) => {
+    jobVersionsRef.current.set(job, currentVersion(requestVersionsRef.current, itemId));
     setJobs((prev) => ({ ...prev, [itemId]: job }));
   }, []);
 
@@ -470,6 +475,34 @@ export function useImageCompression(
     });
   }, []);
 
+  const invalidateForTargetChange = useCallback(
+    (itemId: string) => {
+      const current = jobs[itemId];
+      if (!current) return;
+      const status = current.status;
+      if (
+        status.kind !== "done" &&
+        !(status.kind === "error" && status.reason === "target-unreachable")
+      )
+        return;
+      if (
+        jobVersionsRef.current.get(current) !== currentVersion(requestVersionsRef.current, itemId)
+      )
+        return;
+
+      bumpVersion(requestVersionsRef.current, itemId);
+      if (status.kind === "done") urlManagerRef.current?.revoke(compressUrlId(itemId));
+      setJobs((prev) => {
+        if (prev[itemId] !== current) return prev;
+        return {
+          ...prev,
+          [itemId]: { target: current.target, status: { kind: "needs-reprocess" } },
+        };
+      });
+    },
+    [jobs],
+  );
+
   const removeJob = useCallback((itemId: string) => {
     bumpVersion(requestVersionsRef.current, itemId);
     clientRef.current?.cancel(itemId);
@@ -514,6 +547,7 @@ export function useImageCompression(
     eligibilityFor: boundEligibilityFor,
     startCompression,
     cancelCompression,
+    invalidateForTargetChange,
     removeJob,
     clearJobs,
   };

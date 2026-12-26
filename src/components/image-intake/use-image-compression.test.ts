@@ -807,6 +807,30 @@ describe("useImageCompression", () => {
     expect(controllable.client.enqueue).not.toHaveBeenCalled();
   });
 
+  describe("target invalidation", () => {
+    it("invalidates only the current terminal result, even if an event holds an old render", () => {
+      const { result } = renderHook(() => useImageCompression(ja.ui.compressionPanel.errors));
+      const item = makeJpegItem({ fileSize: 20 });
+      const target = toCompressionTarget(500, "KB");
+      const newer = toCompressionTarget(1, "MB");
+      act(() => result.current.startCompression(item, target));
+      const staleInvalidate = result.current.invalidateForTargetChange;
+      act(() => {
+        result.current.startCompression(item, newer);
+        staleInvalidate(item.id);
+      });
+      const current = result.current.jobs[item.id];
+      expect(current.target.bytes).toBe(1_000_000);
+      expect(current.status.kind).toBe("done");
+      if (current.status.kind !== "done") throw new Error("expected a current result");
+      const url = current.status.result.objectUrl;
+      expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(url);
+      act(() => result.current.invalidateForTargetChange(item.id));
+      expect(result.current.jobs[item.id].status.kind).toBe("needs-reprocess");
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith(url);
+    });
+  });
+
   describe("request generation(arrayBuffer読み込み中の競合対策)", () => {
     /**
      * item.file.arrayBuffer()の解決タイミングをテストコードから制御する。

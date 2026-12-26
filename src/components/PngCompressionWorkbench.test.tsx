@@ -100,7 +100,7 @@ function selectFiles(input: HTMLInputElement, files: File[]) {
 function doneOutcome(overrides: Partial<Extract<ClientOutcome, { status: "done" }>> = {}) {
   return {
     status: "done" as const,
-    pngBuffer: new ArrayBuffer(4),
+    pngBuffer: new ArrayBuffer(overrides.outputBytes ?? 4000),
     pngType: "image/png" as const,
     originalBytes: 10000,
     outputBytes: 4000,
@@ -203,7 +203,9 @@ describe("PngCompressionWorkbench", () => {
     compression.resolve(compression.enqueuedIds[0], doneOutcome());
 
     await waitFor(() => {
-      expect(screen.getByText("指定容量以下に圧縮できました")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /^容量上限を満たしています。画像\d+、.+$/ }),
+      ).toBeInTheDocument();
     });
     expect(screen.getByRole("link", { name: "PNGをダウンロード" })).toBeInTheDocument();
   });
@@ -225,9 +227,13 @@ describe("PngCompressionWorkbench", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("すでに指定容量以下です")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /^容量上限を満たしています。画像\d+、.+$/ }),
+      ).toBeInTheDocument();
     });
-    expect(screen.getByText("再圧縮せず元のPNGを使用できます。")).toBeInTheDocument();
+    expect(
+      screen.getByText("元の画像はすでに上限以下です。再圧縮していません。"),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/使用した色数/)).not.toBeInTheDocument();
   });
 
@@ -246,7 +252,7 @@ describe("PngCompressionWorkbench", () => {
       status: "unreachable",
       encodeCount: 24,
       bestCandidate: {
-        pngBuffer: new ArrayBuffer(4),
+        pngBuffer: new ArrayBuffer(900_000),
         outputBytes: 900_000,
         outputWidth: 500,
         outputHeight: 500,
@@ -255,10 +261,15 @@ describe("PngCompressionWorkbench", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("指定容量には到達できませんでした")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /^容量上限を超えています。画像\d+、.+$/ }),
+      ).toBeInTheDocument();
     });
     expect(screen.getByRole("link", { name: "PNGをダウンロード" })).toBeInTheDocument();
-    expect(screen.getByText(/WebPへの変換/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "WebPへの変換" })).toHaveAttribute(
+      "href",
+      "/ja/png-to-webp/",
+    );
   });
 
   it("unreachableでbestCandidateが無い場合、保存ボタンを表示しない", async () => {
@@ -275,10 +286,12 @@ describe("PngCompressionWorkbench", () => {
     compression.resolve(compression.enqueuedIds[0], { status: "unreachable", encodeCount: 24 });
 
     await waitFor(() => {
-      expect(screen.getByText("指定容量には到達できませんでした")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "指定容量には到達できませんでした" }),
+      ).toBeInTheDocument();
     });
     expect(screen.queryByRole("link", { name: "PNGをダウンロード" })).not.toBeInTheDocument();
-    expect(screen.getByText("保存できる候補がありませんでした。")).toBeInTheDocument();
+    expect(screen.getByText("保存できる出力はありません。")).toBeInTheDocument();
   });
 
   it.each([
@@ -386,7 +399,9 @@ describe("PngCompressionWorkbench", () => {
     compression.resolve(compression.enqueuedIds[0], doneOutcome());
 
     await waitFor(() => {
-      expect(screen.getByText("指定容量以下に圧縮できました")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /^容量上限を満たしています。画像\d+、.+$/ }),
+      ).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("button", { name: "1MB" }));
@@ -396,7 +411,9 @@ describe("PngCompressionWorkbench", () => {
         screen.getByText("目標容量を変更しました。もう一度「圧縮する」を押してください"),
       ).toBeInTheDocument();
     });
-    expect(screen.queryByText("指定容量以下に圧縮できました")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /^容量上限を満たしています。画像\d+、.+$/ }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "PNGをダウンロード" })).not.toBeInTheDocument();
   });
 

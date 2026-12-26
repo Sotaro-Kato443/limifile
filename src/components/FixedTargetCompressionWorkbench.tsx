@@ -7,6 +7,7 @@ import { FORMAT_LABEL } from "./image-intake/image-list-item";
 import { useFixedTargetCompressionOrchestrator } from "./image-intake/use-fixed-target-compression-orchestrator";
 import { useImageIntake } from "./image-intake/use-image-intake";
 import {
+  PngCompressionAnnouncement,
   PngCompressionDoneView,
   PngCompressionUnreachableView,
 } from "./png-compression/png-compression-panel";
@@ -30,6 +31,8 @@ const HEIC_PIPELINE_STATUSES = new Set([
   "heic-converting",
   "heic-done",
   "heic-error",
+  "heic-too-large",
+  "heic-unsupported-browser",
 ]);
 
 /**
@@ -40,12 +43,18 @@ const HEIC_PIPELINE_STATUSES = new Set([
  */
 function PngFixedTargetPanel({
   fileName,
+  imageNumber,
+  target,
+  locale,
   job,
   onCompress,
   onCancel,
   messages,
 }: {
   fileName: string;
+  imageNumber: number;
+  target: CompressionTarget;
+  locale: ImplementedLocaleKey;
   job: PngCompressionJob | undefined;
   onCompress: () => void;
   onCancel: () => void;
@@ -71,11 +80,15 @@ function PngFixedTargetPanel({
         {messages.compressionPanel.compress}
       </button>
 
+      <PngCompressionAnnouncement
+        job={job}
+        messages={messages}
+        expectedTargetBytes={target.bytes}
+      />
+
       {job?.status.kind === "queued" && (
         <div class="png-compression-panel__processing">
-          <p class="png-compression-panel__status" role="status">
-            {panelMessages.queued}
-          </p>
+          <p class="png-compression-panel__status">{panelMessages.queued}</p>
           <button
             type="button"
             class="btn-secondary png-compression-panel__cancel"
@@ -88,9 +101,7 @@ function PngFixedTargetPanel({
 
       {job?.status.kind === "processing" && (
         <div class="png-compression-panel__processing">
-          <p class="png-compression-panel__status" role="status">
-            {panelMessages.processing}
-          </p>
+          <p class="png-compression-panel__status">{panelMessages.processing}</p>
           <button
             type="button"
             class="btn-secondary png-compression-panel__cancel"
@@ -104,7 +115,9 @@ function PngFixedTargetPanel({
       {job?.status.kind === "done" && (
         <PngCompressionDoneView
           fileName={fileName}
+          imageNumber={imageNumber}
           result={job.status.result}
+          expectedTargetBytes={target.bytes}
           messages={messages}
         />
       )}
@@ -112,20 +125,22 @@ function PngFixedTargetPanel({
       {job?.status.kind === "unreachable" && (
         <PngCompressionUnreachableView
           fileName={fileName}
+          imageNumber={imageNumber}
+          locale={locale}
           result={job.status.result}
+          expectedTargetBytes={target.bytes}
           messages={messages}
         />
       )}
 
       {job?.status.kind === "error" && (
         <p class="png-compression-panel__status png-compression-panel__status--error" role="alert">
-          {job.status.message}
-        </p>
-      )}
-
-      {job?.status.kind === "cancelled" && (
-        <p class="png-compression-panel__status" role="status">
-          {messages.common.cancelled}
+          <span>
+            {job.status.reason === "too-large"
+              ? messages.pngCompression.inputLimit
+              : job.status.message}
+          </span>{" "}
+          {messages.compressionResult.noOutput}
         </p>
       )}
     </div>
@@ -134,12 +149,16 @@ function PngFixedTargetPanel({
 
 function FixedTargetCompressionListItem({
   item,
+  imageNumber,
   target,
+  locale,
   onRemove,
   compression,
   messages,
 }: {
   item: IntakeItem;
+  imageNumber: number;
+  locale: ImplementedLocaleKey;
   target: CompressionTarget;
   onRemove: (id: string) => void;
   compression: UseFixedTargetCompressionOrchestratorResult;
@@ -209,6 +228,16 @@ function FixedTargetCompressionListItem({
             {messages.listItem.heicConverted}
           </p>
         )}
+        {item.status.kind === "heic-too-large" && (
+          <p class="image-list-item__status image-list-item__status--error" role="alert">
+            {messages.compressionWorkbench.heicInputLimit}
+          </p>
+        )}
+        {item.status.kind === "heic-unsupported-browser" && (
+          <p class="image-list-item__status image-list-item__status--error" role="alert">
+            {messages.intakeErrors.heicUnsupportedBrowser}
+          </p>
+        )}
         {item.status.kind === "heic-error" && (
           <p class="image-list-item__status image-list-item__status--error" role="alert">
             {messages.intakeErrors.heicConvertFailed}
@@ -271,8 +300,10 @@ function FixedTargetCompressionListItem({
             )}
             <CompressPanel
               fileName={item.file.name}
+              imageNumber={imageNumber}
               job={merged?.format === "jpeg-webp" ? merged.job : undefined}
               fixedTarget={target}
+              sourceKind={eligibility.source.kind}
               onCompress={handleCompress}
               onCancel={handleCancel}
               messages={messages}
@@ -287,6 +318,9 @@ function FixedTargetCompressionListItem({
             </p>
             <PngFixedTargetPanel
               fileName={item.file.name}
+              imageNumber={imageNumber}
+              target={target}
+              locale={locale}
               job={merged?.format === "png" ? merged.job : undefined}
               onCompress={() => handleCompress(target)}
               onCancel={handleCancel}
@@ -376,11 +410,13 @@ export function FixedTargetCompressionWorkbench({
             </button>
           </div>
           <ul class="image-list__items">
-            {items.map((item) => (
+            {items.map((item, index) => (
               <FixedTargetCompressionListItem
                 key={item.id}
                 item={item}
+                imageNumber={index + 1}
                 target={target}
+                locale={locale}
                 onRemove={handleRemove}
                 compression={compression}
                 messages={messages}

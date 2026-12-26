@@ -1,4 +1,5 @@
 import { formatBytes } from "./format-bytes";
+import { CompressionResultSummary, compressionVerdict } from "./compression-result-summary";
 import { CompressTargetInput } from "./compress-target-input";
 import { ImagePreviewAndSave } from "./image-preview-and-save";
 import { trackToolEvent } from "../../analytics/tool-events";
@@ -7,6 +8,7 @@ import type {
   CompressionJob,
   CompressionOutputFormat,
   CompressionResult,
+  CompressionSourceKind,
   CompressionTarget,
   SizeUnit,
 } from "./compression-types";
@@ -17,18 +19,24 @@ const OUTPUT_FORMAT_LABEL: Record<CompressionOutputFormat, "JPG" | "WebP"> = {
   webp: "WebP",
 };
 
-type CompressionPanelMessages = UiDictionary["compressionPanel"];
+function reusesOriginalFile(result: CompressionResult, sourceKind?: CompressionSourceKind) {
+  return result.unchanged && sourceKind !== "heic-derived-jpeg";
+}
 
 function CompressResultView({
   fileName,
+  imageNumber,
   result,
   messages,
-  previewAndSave,
+  sourceKind,
+  targetBytes,
 }: {
   fileName: string;
+  imageNumber: number;
   result: CompressionResult;
-  messages: CompressionPanelMessages;
-  previewAndSave: UiDictionary["previewAndSave"];
+  messages: UiDictionary;
+  sourceKind?: CompressionSourceKind;
+  targetBytes: number;
 }) {
   const reductionPercent =
     result.originalBytes > 0
@@ -38,77 +46,80 @@ function CompressResultView({
 
   return (
     <div class="compress-result">
-      <p class="compress-result__summary">
-        {result.unchanged ? messages.alreadyUnderTarget : messages.completed}
-      </p>
-      <ul class="compress-result__stats">
-        <li>
-          {messages.stats.original}
-          {formatBytes(result.originalBytes)}
-        </li>
-        <li>
-          {messages.stats.compressed}
-          {formatBytes(result.outputBytes)}
-        </li>
-        <li>
-          {messages.stats.target}
-          {formatBytes(result.targetBytes)}
-        </li>
-        <li>
-          {messages.stats.originalDimensions}
-          {result.originalWidth}×{result.originalHeight}px
-        </li>
-        <li>
-          {messages.stats.compressedDimensions}
-          {result.outputWidth}×{result.outputHeight}px
-        </li>
-        <li>
-          {messages.stats.reduction}
-          {reductionPercent}%
-        </li>
-        <li>
-          {messages.stats.outputFormat}
-          {formatLabel}
-        </li>
-        {!result.unchanged && (
-          <>
-            <li>
-              {messages.stats.encodeCount}
-              {result.encodeCount}
-            </li>
-            <li>
-              {messages.stats.resizeCount}
-              {result.resizeCount}
-            </li>
-            <li>
-              {messages.stats.elapsed}
-              {(result.elapsedMs / 1000).toFixed(1)}
-              {messages.stats.secondsSuffix}
-            </li>
-          </>
-        )}
-      </ul>
-      <ImagePreviewAndSave
+      <CompressionResultSummary
         fileName={fileName}
-        objectUrl={result.objectUrl}
-        blob={result.blob}
-        outputFileName={result.outputFileName}
-        width={result.outputWidth}
-        height={result.outputHeight}
+        imageNumber={imageNumber}
+        output={result}
+        targetBytes={result.targetBytes}
+        expectedTargetBytes={targetBytes}
         formatLabel={formatLabel}
-        messages={previewAndSave}
-      />
+        sourceMimeCanDiffer={reusesOriginalFile(result, sourceKind)}
+        outcome="done"
+        messages={messages.compressionResult}
+      >
+        {result.unchanged && (
+          <p class="compression-result-summary__note">
+            {sourceKind === "heic-derived-jpeg"
+              ? messages.compressionResult.convertedJpgUnchanged
+              : messages.compressionResult.originalUnchanged}
+          </p>
+        )}
+        <ul class="compress-result__stats">
+          <li>
+            {messages.compressionPanel.stats.original}
+            {formatBytes(result.originalBytes)}
+          </li>
+          <li>
+            {messages.compressionPanel.stats.originalDimensions}
+            {result.originalWidth}×{result.originalHeight}px
+          </li>
+          <li>
+            {messages.compressionPanel.stats.reduction}
+            {reductionPercent}%
+          </li>
+          {!result.unchanged && (
+            <>
+              <li>
+                {messages.compressionPanel.stats.encodeCount}
+                {result.encodeCount}
+              </li>
+              <li>
+                {messages.compressionPanel.stats.resizeCount}
+                {result.resizeCount}
+              </li>
+              <li>
+                {messages.compressionPanel.stats.elapsed}
+                {(result.elapsedMs / 1000).toFixed(1)}
+                {messages.compressionPanel.stats.secondsSuffix}
+              </li>
+            </>
+          )}
+        </ul>
+        <ImagePreviewAndSave
+          fileName={fileName}
+          objectUrl={result.objectUrl}
+          blob={result.blob}
+          outputFileName={result.outputFileName}
+          width={result.outputWidth}
+          height={result.outputHeight}
+          formatLabel={formatLabel}
+          messages={messages.previewAndSave}
+        />
+      </CompressionResultSummary>
     </div>
   );
 }
 
 export interface CompressPanelProps {
   fileName: string;
+  imageNumber: number;
   job: CompressionJob | undefined;
+  sourceKind?: CompressionSourceKind;
   defaultTargetValue?: number;
   defaultTargetUnit?: SizeUnit;
   onCompress: (target: CompressionTarget) => void;
   onCancel: () => void;
+  onTargetChange?: () => void;
   messages: UiDictionary;
   /**
    * 指定した場合、目標容量入力(CompressTargetInput、数値+単位+プリセット)は一切表示せず、
@@ -127,17 +138,45 @@ export interface CompressPanelProps {
  */
 export function CompressPanel({
   fileName,
+  imageNumber,
   job,
+  sourceKind,
   defaultTargetValue,
   defaultTargetUnit,
   onCompress,
   onCancel,
+  onTargetChange,
   messages,
   fixedTarget,
 }: CompressPanelProps) {
   const isProcessing = job?.status.kind === "queued" || job?.status.kind === "processing";
   const panelMessages = messages.compressionPanel;
   useTrackProcessingOutcome(job?.status);
+  const status = job?.status;
+  const verdict =
+    job?.status.kind === "done"
+      ? compressionVerdict(
+          job.status.result.targetBytes,
+          job.status.result,
+          "done",
+          (fixedTarget ?? job.target).bytes,
+          reusesOriginalFile(job.status.result, sourceKind)
+            ? undefined
+            : OUTPUT_FORMAT_LABEL[job.status.result.outputFormat],
+        )
+      : null;
+  const statusText =
+    status?.kind === "queued"
+      ? panelMessages.queued
+      : status?.kind === "cancelled"
+        ? messages.common.cancelled
+        : status?.kind === "needs-reprocess"
+          ? panelMessages.needsReprocess
+          : verdict
+            ? messages.compressionResult[verdict]
+            : "";
+  const showStatus =
+    status?.kind === "queued" || status?.kind === "cancelled" || status?.kind === "needs-reprocess";
 
   const handleCompress = (target: CompressionTarget) => {
     trackToolEvent({ name: "process_start" });
@@ -161,19 +200,22 @@ export function CompressPanel({
           defaultUnit={defaultTargetUnit}
           disabled={isProcessing}
           onCompress={handleCompress}
+          onTargetChange={onTargetChange}
+          compareTargetBytes
           messages={panelMessages}
         />
       )}
 
-      {job?.status.kind === "queued" && (
-        <p class="compress-panel__status" role="status">
-          {panelMessages.queued}
-        </p>
-      )}
+      <p
+        class={showStatus ? "compress-panel__status" : "compression-result-announcement"}
+        role="status"
+      >
+        {statusText}
+      </p>
 
       {job?.status.kind === "processing" && (
         <div class="compress-panel__processing">
-          <p class="compress-panel__status" role="status">
+          <p class="compress-panel__status">
             {panelMessages.phaseLabel[job.status.progress.phase]}
             {job.status.progress.attempt > 0 &&
               panelMessages.attemptSuffix(
@@ -190,24 +232,23 @@ export function CompressPanel({
       {job?.status.kind === "done" && (
         <CompressResultView
           fileName={fileName}
+          imageNumber={imageNumber}
           result={job.status.result}
-          messages={panelMessages}
-          previewAndSave={messages.previewAndSave}
+          targetBytes={(fixedTarget ?? job.target).bytes}
+          sourceKind={sourceKind}
+          messages={messages}
         />
       )}
 
       {job?.status.kind === "error" && (
-        <p class="compress-panel__status compress-panel__status--error" role="alert">
-          {job.status.reason === "encode-failed" || job.status.reason === "decode-failed"
-            ? panelMessages.errors[job.status.reason]
-            : job.status.message}
-        </p>
-      )}
-
-      {job?.status.kind === "cancelled" && (
-        <p class="compress-panel__status" role="status">
-          {messages.common.cancelled}
-        </p>
+        <div class="compress-panel__status compress-panel__status--error">
+          <p role="alert">
+            {panelMessages.errors[job.status.reason]} {messages.compressionResult.noOutput}
+          </p>
+          {job.status.reason === "target-unreachable" && (
+            <p>{messages.compressionResult.nextAction}</p>
+          )}
+        </div>
       )}
     </div>
   );

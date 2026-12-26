@@ -149,11 +149,32 @@ export interface UiDictionary {
     save: (formatLabel: string) => string;
     share: string;
   };
+  compressionResult: {
+    heading: (verdict: string, fileName: string, imageNumber: number) => string;
+    within: string;
+    exact: string;
+    over: string;
+    outputSize: string;
+    candidateSize: string;
+    limit: string;
+    overBy: string;
+    outputDimensionsAndFormat: string;
+    bytes: (formatted: string, singular: boolean) => string;
+    approximate: (formatted: string) => string;
+    sizeOnly: string;
+    candidateWarning: string;
+    invalidOutput: string;
+    noOutput: string;
+    nextAction: string;
+    originalUnchanged: string;
+    convertedJpgUnchanged: string;
+  };
   compressionPanel: {
     phaseLabel: Record<CompressionPhase, string>;
     attemptSuffix: (attempt: number, maxAttempts: number) => string;
     compress: string;
     queued: string;
+    needsReprocess: string;
     alreadyUnderTarget: string;
     completed: string;
     stats: {
@@ -182,6 +203,7 @@ export interface UiDictionary {
     unsupportedAnimation: string;
     unsafeDimensions: string;
     heicSourceNote: string;
+    heicInputLimit: string;
     webpSourceNote: string;
     unsupportedBrowser: string;
     formatNote: string;
@@ -199,6 +221,7 @@ export interface UiDictionary {
     formatNote: string;
   };
   pngCompression: {
+    inputLimit: string;
     formatMismatch: string;
     unsupportedBrowser: string;
     workbenchNote: string;

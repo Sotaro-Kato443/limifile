@@ -29,11 +29,15 @@ const PNG_ACCEPT = "image/png,.png";
 
 function PngCompressionListItem({
   item,
+  imageNumber,
+  locale,
   onRemove,
   pngCompression,
   messages,
 }: {
   item: IntakeItem;
+  imageNumber: number;
+  locale: ImplementedLocaleKey;
   onRemove: (id: string) => void;
   pngCompression: UsePngCompressionResult;
   messages: UiDictionary;
@@ -139,6 +143,8 @@ function PngCompressionListItem({
         {eligibility.kind === "ready" && (
           <PngCompressionPanel
             fileName={item.file.name}
+            imageNumber={imageNumber}
+            locale={locale}
             job={job}
             onCompress={handleCompress}
             onCancel={handleCancel}
@@ -220,10 +226,12 @@ export function PngCompressionWorkbench({ locale }: PngCompressionWorkbenchProps
             </button>
           </div>
           <ul class="image-list__items">
-            {items.map((item) => (
+            {items.map((item, index) => (
               <PngCompressionListItem
                 key={item.id}
                 item={item}
+                imageNumber={index + 1}
+                locale={locale}
                 onRemove={handleRemove}
                 pngCompression={pngCompression}
                 messages={messages}

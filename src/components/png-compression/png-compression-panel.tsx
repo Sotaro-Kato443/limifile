@@ -1,3 +1,8 @@
+import { buildLocalizedPagePath } from "../../config/public-pages";
+import {
+  CompressionResultSummary,
+  compressionVerdict,
+} from "../image-intake/compression-result-summary";
 import { CompressTargetInput } from "../image-intake/compress-target-input";
 import { formatBytes } from "../image-intake/format-bytes";
 import { ImagePreviewAndSave } from "../image-intake/image-preview-and-save";
@@ -9,6 +14,7 @@ import type {
   PngCompressionUiResult,
   PngCompressionUnreachableUiResult,
 } from "./png-compression-ui-types";
+import type { ImplementedLocaleKey } from "../../i18n/get-dictionary";
 import type { UiDictionary } from "../../i18n/schema";
 
 function reductionPercent(originalBytes: number, outputBytes: number): number {
@@ -21,37 +27,75 @@ function reductionPercent(originalBytes: number, outputBytes: number): number {
  */
 export function PngCompressionDoneView({
   fileName,
+  imageNumber,
   result,
   messages,
+  expectedTargetBytes,
 }: {
   fileName: string;
+  imageNumber: number;
   result: PngCompressionUiResult;
   messages: UiDictionary;
+  expectedTargetBytes?: number;
 }) {
   const dimensionsChanged =
     result.originalWidth !== result.outputWidth || result.originalHeight !== result.outputHeight;
   const r = messages.pngCompression.result;
-
-  if (result.originalReturned) {
-    return (
-      <div class="png-compression-result png-compression-result--success">
-        <p class="png-compression-result__summary">{r.alreadyUnderTarget}</p>
-        <p class="png-compression-result__note">{r.reuseOriginal}</p>
+  return (
+    <div class="png-compression-result png-compression-result--success">
+      <CompressionResultSummary
+        fileName={fileName}
+        imageNumber={imageNumber}
+        output={result}
+        targetBytes={result.targetBytes}
+        expectedTargetBytes={expectedTargetBytes}
+        formatLabel="PNG"
+        outcome="done"
+        messages={messages.compressionResult}
+      >
+        {result.originalReturned && (
+          <p class="compression-result-summary__note">
+            {messages.compressionResult.originalUnchanged}
+          </p>
+        )}
         <ul class="png-compression-result__stats">
           <li>
             {r.originalLabel}
             {formatBytes(result.originalBytes)}
           </li>
+          {!result.originalReturned && (
+            <li>
+              {r.reductionLabel}
+              {reductionPercent(result.originalBytes, result.outputBytes)}%
+            </li>
+          )}
           <li>
-            {r.outputBytesLabel}
-            {formatBytes(result.outputBytes)}
-            {r.outputSameAsOriginalSuffix}
-          </li>
-          <li>
-            {r.dimensionsLabel}
+            {r.originalDimensionsLabel}
             {result.originalWidth}×{result.originalHeight}px
           </li>
+          {dimensionsChanged && (
+            <li class="png-compression-result__resized-note">
+              {r.resizedNote(
+                result.originalWidth,
+                result.originalHeight,
+                result.outputWidth,
+                result.outputHeight,
+              )}
+            </li>
+          )}
         </ul>
+        {result.colorCount !== null && (
+          <details class="png-compression-result__details">
+            <summary>{r.details}</summary>
+            <ul class="png-compression-result__stats">
+              <li>{r.colorCount(result.colorCount)}</li>
+              <li>
+                {r.encodeAttemptsLabel}
+                {result.encodeCount}
+              </li>
+            </ul>
+          </details>
+        )}
         <ImagePreviewAndSave
           fileName={fileName}
           objectUrl={result.objectUrl}
@@ -62,151 +106,149 @@ export function PngCompressionDoneView({
           formatLabel="PNG"
           messages={messages.previewAndSave}
         />
-      </div>
-    );
-  }
-
-  return (
-    <div class="png-compression-result png-compression-result--success">
-      <p class="png-compression-result__summary">{r.completed}</p>
-      <ul class="png-compression-result__stats">
-        <li>
-          {r.originalFileNameLabel}
-          {fileName}
-        </li>
-        <li>
-          {r.originalLabel}
-          {formatBytes(result.originalBytes)}
-        </li>
-        <li>
-          {r.outputBytesLabel}
-          {formatBytes(result.outputBytes)}
-        </li>
-        <li>
-          {r.reductionLabel}
-          {reductionPercent(result.originalBytes, result.outputBytes)}%
-        </li>
-        <li>
-          {r.originalDimensionsLabel}
-          {result.originalWidth}×{result.originalHeight}px
-        </li>
-        <li>
-          {r.outputDimensionsLabel}
-          {result.outputWidth}×{result.outputHeight}px
-          {dimensionsChanged && (
-            <span class="png-compression-result__resized-note">
-              {r.resizedNote(
-                result.originalWidth,
-                result.originalHeight,
-                result.outputWidth,
-                result.outputHeight,
-              )}
-            </span>
-          )}
-        </li>
-      </ul>
-      {result.colorCount !== null && (
-        <details class="png-compression-result__details">
-          <summary>{r.details}</summary>
-          <ul class="png-compression-result__stats">
-            <li>{r.colorCount(result.colorCount)}</li>
-            <li>
-              {r.encodeAttemptsLabel}
-              {result.encodeCount}
-            </li>
-          </ul>
-        </details>
-      )}
-      <ImagePreviewAndSave
-        fileName={fileName}
-        objectUrl={result.objectUrl}
-        blob={result.blob}
-        outputFileName={result.outputFileName}
-        width={result.outputWidth}
-        height={result.outputHeight}
-        formatLabel="PNG"
-        messages={messages.previewAndSave}
-      />
+      </CompressionResultSummary>
     </div>
   );
 }
 
-/**
- * unreachable結果の表示。PngCompressionDoneViewと同じ理由でexportする。
- */
 export function PngCompressionUnreachableView({
   fileName,
+  imageNumber,
   result,
   messages,
+  locale,
+  expectedTargetBytes,
 }: {
   fileName: string;
+  imageNumber: number;
   result: PngCompressionUnreachableUiResult;
   messages: UiDictionary;
+  locale: ImplementedLocaleKey;
+  expectedTargetBytes?: number;
 }) {
-  const best = result.bestCandidate;
-  const overBy = best ? best.outputBytes - result.targetBytes : null;
+  const candidate = result.bestCandidate;
   const r = messages.pngCompression.result;
-
-  return (
-    <div class="png-compression-result png-compression-result--unreachable" role="status">
-      <p class="png-compression-result__summary png-compression-result__summary--unreachable">
-        {r.unreachable}
+  const validLimit =
+    Number.isSafeInteger(result.targetBytes) &&
+    result.targetBytes > 0 &&
+    (expectedTargetBytes === undefined || result.targetBytes === expectedTargetBytes);
+  if (!validLimit)
+    return (
+      <p class="compress-panel__status compress-panel__status--error" role="alert">
+        {messages.compressionResult.invalidOutput}
       </p>
-      <ul class="png-compression-result__stats">
-        <li>
-          {r.targetLabel}
-          {formatBytes(result.targetBytes)}
-        </li>
-        {best && (
-          <>
-            <li>
-              {r.bestCandidateBytesLabel}
-              {formatBytes(best.outputBytes)}
-            </li>
-            <li>
-              {r.outputDimensionsLabel}
-              {best.outputWidth}×{best.outputHeight}px
-            </li>
-          </>
-        )}
-        <li>
-          {r.originalDimensionsLabel}
-          {result.originalWidth}×{result.originalHeight}px
-        </li>
-        {overBy !== null && overBy > 0 && <li>{r.overByTarget(formatBytes(overBy))}</li>}
-      </ul>
-
-      {best ? (
-        <>
-          <p class="png-compression-result__over-target-note">
-            {r.overTargetNote(formatBytes(result.targetBytes))}
-          </p>
+    );
+  return (
+    <div class="png-compression-result png-compression-result--unreachable">
+      {candidate ? (
+        <CompressionResultSummary
+          fileName={fileName}
+          imageNumber={imageNumber}
+          output={candidate}
+          targetBytes={result.targetBytes}
+          expectedTargetBytes={expectedTargetBytes}
+          formatLabel="PNG"
+          outcome="candidate"
+          messages={messages.compressionResult}
+        >
           <ImagePreviewAndSave
             fileName={fileName}
-            objectUrl={best.objectUrl}
-            blob={best.blob}
-            outputFileName={best.outputFileName}
-            width={best.outputWidth}
-            height={best.outputHeight}
+            objectUrl={candidate.objectUrl}
+            blob={candidate.blob}
+            outputFileName={candidate.outputFileName}
+            width={candidate.outputWidth}
+            height={candidate.outputHeight}
             formatLabel="PNG"
             messages={messages.previewAndSave}
           />
-        </>
+        </CompressionResultSummary>
       ) : (
-        <p class="png-compression-result__note">{r.noCandidateNote}</p>
+        <>
+          <h3 class="png-compression-result__summary png-compression-result__summary--unreachable">
+            {r.unreachable}
+          </h3>
+          <p>
+            {messages.compressionResult.limit}:{" "}
+            {messages.compressionResult.bytes(
+              new Intl.NumberFormat("en-US").format(result.targetBytes),
+              result.targetBytes === 1,
+            )}
+          </p>
+          <p class="png-compression-result__note">{messages.compressionResult.noOutput}</p>
+        </>
       )}
-
+      <p class="png-compression-result__note">{messages.compressionResult.nextAction}</p>
       <p class="png-compression-result__webp-hint">
         {r.webpHintPrefix}
-        <a href="/png-to-webp">{r.webpHintLinkLabel}</a>
+        <a href={buildLocalizedPagePath(locale, "png-to-webp")}>{r.webpHintLinkLabel}</a>
         {r.webpHintSuffix}
       </p>
     </div>
   );
 }
 
+/** Keep the live region mounted and announce terminal state rather than every progress update. */
+export function PngCompressionAnnouncement({
+  job,
+  messages,
+  expectedTargetBytes,
+}: {
+  job: PngCompressionJob | undefined;
+  messages: UiDictionary;
+  expectedTargetBytes?: number;
+}) {
+  const status = job?.status;
+  const panel = messages.pngCompression.panel;
+  const result = messages.compressionResult;
+  let text = "";
+  let visible = false;
+  if (status?.kind === "done") {
+    const verdict = compressionVerdict(
+      status.result.targetBytes,
+      status.result,
+      "done",
+      expectedTargetBytes,
+      "PNG",
+    );
+    if (verdict) text = result[verdict];
+  } else if (status?.kind === "unreachable") {
+    if (status.result.bestCandidate) {
+      const verdict = compressionVerdict(
+        status.result.targetBytes,
+        status.result.bestCandidate,
+        "candidate",
+        expectedTargetBytes,
+        "PNG",
+      );
+      if (verdict) text = result[verdict];
+    } else if (
+      Number.isSafeInteger(status.result.targetBytes) &&
+      status.result.targetBytes > 0 &&
+      (expectedTargetBytes === undefined || status.result.targetBytes === expectedTargetBytes)
+    ) {
+      text = messages.pngCompression.result.unreachable;
+    }
+  } else if (status?.kind === "cancelled") {
+    text = messages.common.cancelled;
+    visible = true;
+  } else if (status?.kind === "needs-reprocess") {
+    text = panel.needsReprocess;
+    visible = true;
+  }
+  return (
+    <p
+      class={visible ? "png-compression-panel__status" : "compression-result-announcement"}
+      role="status"
+    >
+      {text}
+    </p>
+  );
+}
+
 export interface PngCompressionPanelProps {
   fileName: string;
+  imageNumber: number;
+  locale: ImplementedLocaleKey;
   job: PngCompressionJob | undefined;
   onCompress: (target: CompressionTarget) => void;
   onCancel: () => void;
@@ -223,6 +265,8 @@ export interface PngCompressionPanelProps {
  */
 export function PngCompressionPanel({
   fileName,
+  imageNumber,
+  locale,
   job,
   onCompress,
   onCancel,
@@ -247,11 +291,11 @@ export function PngCompressionPanel({
         messages={messages.compressionPanel}
       />
 
+      <PngCompressionAnnouncement job={job} messages={messages} />
+
       {job?.status.kind === "queued" && (
         <div class="png-compression-panel__processing">
-          <p class="png-compression-panel__status" role="status">
-            {panelMessages.queued}
-          </p>
+          <p class="png-compression-panel__status">{panelMessages.queued}</p>
           <button
             type="button"
             class="btn-secondary png-compression-panel__cancel"
@@ -264,9 +308,7 @@ export function PngCompressionPanel({
 
       {job?.status.kind === "processing" && (
         <div class="png-compression-panel__processing">
-          <p class="png-compression-panel__status" role="status">
-            {panelMessages.processing}
-          </p>
+          <p class="png-compression-panel__status">{panelMessages.processing}</p>
           <button
             type="button"
             class="btn-secondary png-compression-panel__cancel"
@@ -280,6 +322,7 @@ export function PngCompressionPanel({
       {job?.status.kind === "done" && (
         <PngCompressionDoneView
           fileName={fileName}
+          imageNumber={imageNumber}
           result={job.status.result}
           messages={messages}
         />
@@ -288,6 +331,8 @@ export function PngCompressionPanel({
       {job?.status.kind === "unreachable" && (
         <PngCompressionUnreachableView
           fileName={fileName}
+          imageNumber={imageNumber}
+          locale={locale}
           result={job.status.result}
           messages={messages}
         />
@@ -295,19 +340,12 @@ export function PngCompressionPanel({
 
       {job?.status.kind === "error" && (
         <p class="png-compression-panel__status png-compression-panel__status--error" role="alert">
-          {job.status.message}
-        </p>
-      )}
-
-      {job?.status.kind === "cancelled" && (
-        <p class="png-compression-panel__status" role="status">
-          {messages.common.cancelled}
-        </p>
-      )}
-
-      {job?.status.kind === "needs-reprocess" && (
-        <p class="png-compression-panel__status" role="status">
-          {panelMessages.needsReprocess}
+          <span>
+            {job.status.reason === "too-large"
+              ? messages.pngCompression.inputLimit
+              : job.status.message}
+          </span>{" "}
+          {messages.compressionResult.noOutput}
         </p>
       )}
     </div>
