@@ -69,14 +69,14 @@ export const ja: Record<LocalizedToolPageKey, ToolContent> = {
     seoTitle: "PNGをWebPに変換 | LimiFile",
   },
   "compress-png": {
-    heading: "PNG画像を指定容量に圧縮",
+    heading: "PNGのまま指定容量を目指して圧縮",
     description:
-      "PNG画像をPNGのまま、指定したKB・MB以下を目指してブラウザ内で圧縮。透過対応・アップロード不要。",
+      "PNG画像をPNGのまま、指定したKB・MB以下を目指してブラウザ内で圧縮。透過に対応し、保存前に容量・寸法と目標に届いたかを確認できます。",
     navLabel: "PNG容量圧縮",
     cardTitle: "PNGを指定容量に圧縮",
     cardDescription: "PNGのまま、指定したKB・MB以下を目指して軽量化",
     formats: "PNG",
-    seoTitle: "PNGを指定容量に圧縮 | LimiFile",
+    seoTitle: "PNG圧縮：PNGのまま容量を指定（KB・MB） | LimiFile",
   },
   "png-to-jpg": {
     heading: "PNGをJPGに変換",

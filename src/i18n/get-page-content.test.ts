@@ -157,7 +157,9 @@ describe("getToolPageAbout — 日本語の主要事実が変更前と一致す�
     const about = getToolPageAbout("ja", "compress-png");
     const allText = about.limitations.join("") + about.privacyNote;
     expect(allText).toContain("保証されません");
-    expect(about.privacyNote).toContain("外部へアップロードされることはありません");
+    expect(about.privacyNote).toBe(
+      "選択した画像は端末上で処理され、LimiFileのサーバーにはアップロードされません。",
+    );
   });
 });
 
@@ -186,7 +188,9 @@ describe("getToolPageAbout — 英語が対応する事実を省略・過剰保�
     const about = getToolPageAbout("en", "compress-png");
     const allText = about.limitations.join(" ");
     expect(allText).toMatch(/not guaranteed/);
-    expect(about.privacyNote).toMatch(/never uploaded externally/);
+    expect(about.privacyNote).toBe(
+      "Selected images are processed on your device and are not uploaded to a LimiFile server.",
+    );
   });
 
   it("remove-exifの英語limitationsに向き情報を必要な場合のみ残す旨を含む", () => {

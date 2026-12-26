@@ -75,9 +75,9 @@ describe("getToolDefinition(locale非依存)", () => {
 describe("getToolContent(locale, key) — jaは現在値を維持", () => {
   it("/compress-pngはtitle/description/h1(heading)相当の文言を持つ", () => {
     const content = getToolContent("ja", "compress-png");
-    expect(content.heading).toBe("PNG画像を指定容量に圧縮");
+    expect(content.heading).toBe("PNGのまま指定容量を目指して圧縮");
     expect(content.description).toBe(
-      "PNG画像をPNGのまま、指定したKB・MB以下を目指してブラウザ内で圧縮。透過対応・アップロード不要。",
+      "PNG画像をPNGのまま、指定したKB・MB以下を目指してブラウザ内で圧縮。透過に対応し、保存前に容量・寸法と目標に届いたかを確認できます。",
     );
   });
 

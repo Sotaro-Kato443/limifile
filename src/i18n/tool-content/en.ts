@@ -108,14 +108,14 @@ export const en: Record<ToolPageKey, ToolContent> = {
     seoTitle: "Convert PNG to WebP | LimiFile",
   },
   "compress-png": {
-    heading: "Compress a PNG to a target size",
+    heading: "Compress a PNG to a target file size",
     description:
-      "Compress a PNG toward a target size in KB or MB while staying PNG, using color-count reduction in your browser. Reaching the target isn't guaranteed.",
+      "Compress PNG files in your browser without changing format. Set a KB or MB limit, then check the output size, dimensions, and whether it fits.",
     navLabel: "PNG target-size compression",
     cardTitle: "Compress PNG to a target size",
     cardDescription: "Stay PNG while shrinking toward a target size in KB or MB.",
     formats: "PNG",
-    seoTitle: "Compress PNG to a Target Size | LimiFile",
+    seoTitle: "Compress PNG to a Target File Size (KB or MB) | LimiFile",
   },
   "png-to-jpg": {
     heading: "Convert PNG to JPG",

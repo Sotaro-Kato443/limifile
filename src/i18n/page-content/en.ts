@@ -817,69 +817,71 @@ export const en: PageContent = {
       intro: [
         {
           type: "text",
-          text: "Compress a PNG toward a target size you choose, in KB or MB, while staying PNG.",
+          text: "Use this when your submission must stay PNG and fit a file-size limit. Choose a limit in KB or MB, then check the output size and pixel dimensions.",
         },
       ],
       featuresHeading: FEATURES_HEADING,
       features: [
-        "Accepts PNG only, and always outputs PNG — never auto-converted to WebP.",
-        "Reduces the image's color count in steps to shrink the file, only resizing dimensions if color reduction alone isn't enough.",
-        "Supports transparency, including fully transparent pixels.",
-        "You set the target size yourself, in KB or MB, using the same range as target-size compression.",
+        "PNG in, PNG out. Nothing is automatically converted to WebP or another image format.",
+        "The tool first reduces colors at the original dimensions. If no candidate fits, it tries smaller dimensions.",
+        "Transparent backgrounds are supported, but semi-transparent areas and gradients can look different.",
+        "Set a limit from 10 KB to 50 MB. Here, 1 KB is 1,000 bytes and 1 MB is 1,000,000 bytes.",
       ],
       howToHeading: HOW_TO_HEADING,
       howToSteps: [
         "Select one or more PNG images.",
-        "Enter a target size in KB or MB, or choose a preset.",
-        "Compress and check whether the target was reached.",
-        "If it wasn't reached, download the best candidate produced, or try lowering your target.",
+        "For each image, enter your limit in KB or MB, or choose 100 KB, 200 KB, 500 KB, 1 MB, or 2 MB.",
+        "After compression, check whether the image fits and review its output dimensions. Displayed sizes are rounded, so for a strict limit, check the saved file's exact byte count.",
+        "Don't submit an over-limit result, even if you can save it. Try a source PNG with smaller pixel dimensions if the form allows them. Use another format only if the form accepts it.",
       ],
       limitationsHeading: LIMITATIONS_HEADING,
       limitations: [
-        "Reaching the exact target size is not guaranteed; if no candidate meets it, you're offered the best available result instead.",
-        "Animated PNG (APNG) is not supported.",
-        "Color-count reduction can visibly change semi-transparent areas and gradients, even though fully transparent and fully opaque pixels are handled reliably.",
-        "Processing a single image can take up to about 18 seconds before it times out.",
-        "If you want to convert to WebP instead of staying PNG, use PNG to WebP conversion.",
+        "Meeting the size limit is not guaranteed. An over-limit result is only available to save if a valid candidate was produced.",
+        "Animated PNG (APNG) is not supported. Files that exceed processing limits for file size or dimensions are also rejected.",
+        "Reducing colors can change the appearance of semi-transparent areas and gradients. Compression can also reduce pixel dimensions.",
+        "Once compression starts, it can time out after about 18 seconds per image. A timed-out job has no savable result.",
       ],
       technicalNote: [],
       specsHeading: SPECS_HEADING,
       specs: [],
       privacyHeading: PRIVACY_HEADING,
       privacyNote:
-        "Compression runs in a Dedicated Worker in your browser. PNG images are never uploaded externally.",
+        "Selected images are processed on your device and are not uploaded to a LimiFile server.",
       faqHeading: FAQ_HEADING,
       faq: [
         {
-          question: "Why does my compressed PNG look different in gradient areas?",
+          question: "Can I compress a transparent PNG?",
           answer:
-            "This tool reduces the number of colors used to shrink the file, and that can visibly affect semi-transparent or gradient regions, even though fully transparent and fully opaque areas stay reliable.",
+            "Yes. The output stays PNG, but reducing colors or dimensions can change semi-transparent edges and gradients. Check the preview before saving.",
         },
         {
-          question: "What happens if the target size can't be reached?",
+          question: "What happens if the image doesn't fit my size limit?",
           answer:
-            "You're offered the closest candidate that was produced, clearly marked as not reaching your target, instead of a silent failure.",
+            "You'll see an over-limit warning. You may be able to save a valid PNG candidate, but it still exceeds your limit and isn't ready to submit.",
         },
         {
-          question: "Does this ever convert my PNG to WebP?",
+          question: "What if my original PNG already fits?",
           answer:
-            "No. This page always keeps the output as PNG. Use PNG to WebP conversion if you want WebP instead.",
+            "A readable, still PNG at or below the limit is returned unchanged, without re-encoding.",
         },
         {
-          question: "Is there a time limit?",
+          question: "Will my PNG be converted to WebP automatically?",
           answer:
-            "Yes, processing a single image can take up to about 18 seconds before it times out.",
+            "No. This tool always outputs PNG. Use the separate PNG to WebP tool only if the destination accepts WebP.",
         },
         {
-          question: "Can I use this for animated PNGs?",
-          answer: "No, animated PNG (APNG) files are rejected before compression starts.",
+          question: "Can I compress an animated PNG?",
+          answer: "No. Animated PNG (APNG) files are not supported.",
         },
       ],
       relatedHeading: RELATED_HEADING,
       relatedLinks: [
-        { page: "png-to-webp", label: "Convert PNG to WebP" },
-        { page: "compress-image", label: "Compress an image" },
-        { page: "png-to-jpg", label: "Convert PNG to JPG" },
+        { page: "png-to-webp", label: "Convert PNG to WebP (if WebP is accepted)" },
+        { page: "compress-image", label: "Set a size limit for JPEG, HEIC, or WebP" },
+        {
+          page: "png-to-jpg",
+          label: "Convert PNG to JPG (if accepted and transparency isn't needed)",
+        },
       ],
       popularSizesHeading: POPULAR_SIZES_HEADING,
       popularSizesLinks: [],
