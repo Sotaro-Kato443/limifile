@@ -24,10 +24,13 @@ const HEIC_PIPELINE_STATUSES = new Set([
   "heic-converting",
   "heic-done",
   "heic-error",
+  "heic-too-large",
+  "heic-unsupported-browser",
 ]);
 
 function CompressListItem({
   item,
+  imageNumber,
   onRemove,
   compression,
   defaultTargetValue,
@@ -35,6 +38,7 @@ function CompressListItem({
   messages,
 }: {
   item: IntakeItem;
+  imageNumber: number;
   onRemove: (id: string) => void;
   compression: UseImageCompressionResult;
   defaultTargetValue?: number;
@@ -52,6 +56,10 @@ function CompressListItem({
 
   const handleCancel = () => {
     compression.cancelCompression(item.id);
+  };
+
+  const handleTargetChange = () => {
+    compression.invalidateForTargetChange(item.id);
   };
 
   const handleRemove = () => {
@@ -101,6 +109,16 @@ function CompressListItem({
         {item.status.kind === "heic-done" && (
           <p class="image-list-item__status" role="status">
             {messages.listItem.heicConverted}
+          </p>
+        )}
+        {item.status.kind === "heic-too-large" && (
+          <p class="image-list-item__status image-list-item__status--error" role="alert">
+            {messages.compressionWorkbench.heicInputLimit}
+          </p>
+        )}
+        {item.status.kind === "heic-unsupported-browser" && (
+          <p class="image-list-item__status image-list-item__status--error" role="alert">
+            {messages.intakeErrors.heicUnsupportedBrowser}
           </p>
         )}
         {item.status.kind === "heic-error" && (
@@ -155,11 +173,14 @@ function CompressListItem({
             )}
             <CompressPanel
               fileName={item.file.name}
+              imageNumber={imageNumber}
               job={job}
+              sourceKind={eligibility.source.kind}
               defaultTargetValue={defaultTargetValue}
               defaultTargetUnit={defaultTargetUnit}
               onCompress={handleCompress}
               onCancel={handleCancel}
+              onTargetChange={handleTargetChange}
               messages={messages}
             />
           </>
@@ -243,10 +264,11 @@ export function CompressWorkbench({
             </button>
           </div>
           <ul class="image-list__items">
-            {items.map((item) => (
+            {items.map((item, index) => (
               <CompressListItem
                 key={item.id}
                 item={item}
+                imageNumber={index + 1}
                 onRemove={handleRemove}
                 compression={compression}
                 defaultTargetValue={defaultTargetValue}

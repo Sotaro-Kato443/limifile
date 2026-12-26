@@ -17,7 +17,9 @@ describe("CompressTargetInput", () => {
 
   it("KBの定義に関する注記が表示される", () => {
     render(<CompressTargetInput messages={ja.ui.compressionPanel} onCompress={vi.fn()} />);
-    expect(screen.getByText("1KB=1,000バイトとして計算しています")).toBeInTheDocument();
+    expect(
+      screen.getByText("目標は10 KB〜50 MB。1 KB＝1,000バイト、1 MB＝1,000,000バイト。"),
+    ).toBeInTheDocument();
   });
 
   it("値と単位を入力し、圧縮するボタンでonCompressが呼ばれる(値変更だけでは呼ばれない)", () => {
@@ -138,6 +140,27 @@ describe("CompressTargetInput", () => {
     expect(screen.getByLabelText("目標容量")).toBeDisabled();
     expect(screen.getByRole("button", { name: "500KB" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "圧縮する" })).toBeDisabled();
+  });
+
+  it("can compare byte-equivalent settings without changing the default input event behavior", () => {
+    const onTargetChange = vi.fn();
+    const onCompress = vi.fn();
+    render(
+      <CompressTargetInput
+        messages={ja.ui.compressionPanel}
+        defaultValue={1000}
+        defaultUnit="KB"
+        onCompress={onCompress}
+        onTargetChange={onTargetChange}
+        compareTargetBytes
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "1MB" }));
+    expect(onTargetChange).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("容量の単位")).toHaveValue("MB");
+    fireEvent.click(screen.getByRole("button", { name: "2MB" }));
+    expect(onTargetChange).toHaveBeenCalledTimes(1);
+    expect(onCompress).not.toHaveBeenCalled();
   });
 
   describe("onTargetChange", () => {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompressWorkbench } from "./CompressWorkbench";
 import { createHeicConversionClient } from "./image-intake/heic-conversion-client";
@@ -334,9 +334,163 @@ describe("CompressWorkbench", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("圧縮が完了しました")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /^容量上限を満たしています。画像\d+、.+$/ }),
+      ).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "JPGを確認" })).toBeInTheDocument();
+  });
+
+  it("keeps same-byte results, but invalidates only the edited image without processing or analytics", async () => {
+    const track = vi.fn();
+    vi.stubGlobal("umami", { track });
+    render(<CompressWorkbench locale="ja" defaultTargetValue={500} defaultTargetUnit="KB" />);
+    selectFiles(screen.getByLabelText(/画像を選択/) as HTMLInputElement, [
+      createFile(JPEG_BYTES, "a.jpg", "image/jpeg"),
+      createFile(JPEG_BYTES, "b.jpg", "image/jpeg"),
+    ]);
+    await waitFor(() => expect(screen.getAllByLabelText("目標容量")).toHaveLength(2));
+    const a = within(screen.getAllByRole("listitem")[0]);
+    const b = within(screen.getAllByRole("listitem")[1]);
+    const value = a.getByLabelText("目標容量");
+    fireEvent.click(a.getByRole("button", { name: "圧縮する" }));
+    fireEvent.click(b.getByRole("button", { name: "圧縮する" }));
+    const link = () => a.getByRole("link", { name: "JPGをダウンロード" });
+    const aUrl = link().getAttribute("href");
+    const bUrl = b.getByRole("link", { name: "JPGをダウンロード" }).getAttribute("href");
+    expect(aUrl).toBeTruthy();
+    expect(bUrl).not.toBe(aUrl);
+    await waitFor(() =>
+      expect(track.mock.calls.map(([event]) => event).sort()).toEqual([
+        "process_start",
+        "process_start",
+        "process_success",
+        "process_success",
+      ]),
+    );
+    const announcement = a.getByRole("status");
+
+    fireEvent.input(value, { target: { value: "500.0" } });
+    fireEvent.click(a.getByRole("button", { name: "500KB" }));
+    expect(link()).toHaveAttribute("href", aUrl);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(aUrl);
+    expect(a.getByRole("status")).toBe(announcement);
+
+    fireEvent.input(value, { target: { value: "invalid" } });
+    expect(
+      a.queryByRole("heading", { name: /^容量上限を満たしています。画像\d+、.+$/ }),
+    ).not.toBeInTheDocument();
+    expect(a.queryByRole("link", { name: "JPGをダウンロード" })).not.toBeInTheDocument();
+    expect(a.queryByRole("button", { name: "JPGを確認" })).not.toBeInTheDocument();
+    expect(announcement).toHaveTextContent(
+      "容量上限を変更しました。新しい上限で圧縮し直してください。",
+    );
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith(aUrl);
+    expect(b.getByRole("link", { name: "JPGをダウンロード" })).toHaveAttribute("href", bUrl);
+
+    fireEvent.input(value, { target: { value: "500" } });
+    expect(a.queryByRole("link", { name: "JPGをダウンロード" })).not.toBeInTheDocument();
+    expect(compression.enqueuedIds).toHaveLength(0);
+    expect(track).toHaveBeenCalledTimes(4);
+    fireEvent.click(a.getByRole("button", { name: "圧縮する" }));
+    expect(link()).not.toHaveAttribute("href", aUrl);
+  });
+
+  it("discarding a result also closes its preview and restores the prior body scroll setting", async () => {
+    render(<CompressWorkbench locale="ja" defaultTargetValue={500} />);
+    selectFiles(screen.getByLabelText(/画像を選択/) as HTMLInputElement, [
+      createFile(JPEG_BYTES, "photo.jpg", "image/jpeg"),
+    ]);
+    const target = await screen.findByLabelText("目標容量");
+    fireEvent.click(screen.getByRole("button", { name: "圧縮する" }));
+
+    const oldOverflow = document.body.style.overflow;
+    try {
+      document.body.style.overflow = "auto";
+      const preview = screen.getByRole("button", { name: "JPGを確認" });
+      preview.focus();
+      fireEvent.click(preview);
+      const firstDialog = screen.getByRole("dialog");
+      fireEvent.keyDown(firstDialog, { key: "Escape" });
+      expect(preview).toHaveFocus();
+      expect(document.body.style.overflow).toBe("auto");
+
+      fireEvent.click(preview);
+      expect(screen.getByRole("dialog")).toHaveAttribute("open");
+      expect(document.body.style.overflow).toBe("hidden");
+      // A true modal prevents pointer interaction outside it. Simulate a target edit
+      // reaching the handler anyway to verify that unmount cleanup is fail-safe.
+      fireEvent.input(target, { target: { value: "250" } });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await waitFor(() => expect(document.body.style.overflow).toBe("auto"));
+      expect(screen.queryByRole("link", { name: "JPGをダウンロード" })).not.toBeInTheDocument();
+    } finally {
+      document.body.style.overflow = oldOverflow;
+    }
+  });
+
+  it("clears target-only failure on unit change but not a processing failure", async () => {
+    render(<CompressWorkbench locale="en" defaultTargetValue={10} defaultTargetUnit="KB" />);
+    selectFiles(screen.getByLabelText(/Select an image/) as HTMLInputElement, [
+      createLargeJpegFile(),
+    ]);
+    const unit = await screen.findByLabelText("Size unit");
+    const submit = screen.getByRole("button", { name: "Compress" });
+    const noOutput = "There’s no output to save.";
+    fireEvent.click(submit);
+    await waitFor(() => expect(compression.enqueuedIds).toHaveLength(1));
+    expect(unit).toBeDisabled();
+    compression.resolve(compression.enqueuedIds[0], {
+      status: "unreachable",
+      encodeCount: 4,
+      resizeCount: 1,
+      elapsedMs: 500,
+    });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(noOutput));
+    fireEvent.change(unit, { target: { value: "MB" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("The size limit changed.");
+    expect(compression.enqueuedIds).toHaveLength(1);
+
+    fireEvent.change(unit, { target: { value: "KB" } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(compression.enqueuedIds).toHaveLength(2));
+    compression.resolve(compression.enqueuedIds[1], { status: "error", message: "diagnostic" });
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Processing could not start."),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "200KB" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Processing could not start.");
+    expect(screen.getByRole("status").textContent).toBe("");
+    expect(compression.enqueuedIds).toHaveLength(2);
+  });
+
+  it("distinguishes an already fitting HEIC-derived JPG from the submitted HEIC", async () => {
+    render(<CompressWorkbench locale="en" defaultTargetValue={500} defaultTargetUnit="KB" />);
+    selectFiles(screen.getByLabelText(/Select an image/) as HTMLInputElement, [
+      createHeicFile("photo.heic"),
+    ]);
+    await waitFor(() => expect(heic.enqueuedIds).toHaveLength(1));
+    heic.resolve(heic.enqueuedIds[0], {
+      status: "done",
+      jpegBuffer: new ArrayBuffer(20_000),
+      jpegType: "image/jpeg",
+      width: 800,
+      height: 600,
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Compress" }));
+    expect(
+      screen.getByText("The converted JPG already fits. It wasn’t compressed again."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("The original image already fits. It wasn’t recompressed."),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/20,000 bytes/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download JPG" })).toHaveAttribute(
+      "download",
+      "photo-500kb.jpg",
+    );
+    expect(compression.enqueuedIds).toHaveLength(0);
   });
 
   it("個別削除すると圧縮クライアントのcancelが呼ばれる", async () => {

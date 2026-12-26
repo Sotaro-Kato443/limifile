@@ -234,7 +234,8 @@ export const en: PageContent = {
         "Reaching the exact target size is not guaranteed; if it can't be reached, the result is marked as unreachable instead of silently returning an oversized file.",
         "PNG is not supported on this page — use PNG target-size compression instead.",
         "Animated WebP is not supported and is rejected before compression starts.",
-        "If the target size is already larger than the original file, the original file is returned unchanged.",
+        "The HEIC input file limit is 50 MiB (52,428,800 bytes).",
+        "JPEG and still WebP files that already fit are not recompressed. HEIC/HEIF is converted to JPG first.",
         "Compression can change image quality and, in some cases, the image's pixel dimensions.",
       ],
       technicalNote: [],
@@ -248,7 +249,7 @@ export const en: PageContent = {
         {
           question: "What happens if LimiFile can't reach my target size?",
           answer:
-            "The result is marked as unable to reach the target instead of being silently returned oversized, so you can decide whether to use it, lower your target, or try a different tool.",
+            "If the file cannot be brought within the limit, there is no output to save. Keep the required size limit and try a source image with smaller pixel dimensions, if allowed. Use a different format only if the submission accepts it.",
         },
         {
           question: "Can I compress a PNG here?",
@@ -831,13 +832,13 @@ export const en: PageContent = {
       howToSteps: [
         "Select one or more PNG images.",
         "For each image, enter your limit in KB or MB, or choose 100 KB, 200 KB, 500 KB, 1 MB, or 2 MB.",
-        "After compression, check whether the image fits and review its output dimensions. Displayed sizes are rounded, so for a strict limit, check the saved file's exact byte count.",
+        "After compression, compare the exact output byte count with your size limit and check the output dimensions.",
         "Don't submit an over-limit result, even if you can save it. Try a source PNG with smaller pixel dimensions if the form allows them. Use another format only if the form accepts it.",
       ],
       limitationsHeading: LIMITATIONS_HEADING,
       limitations: [
         "Meeting the size limit is not guaranteed. An over-limit result is only available to save if a valid candidate was produced.",
-        "Animated PNG (APNG) is not supported. Files that exceed processing limits for file size or dimensions are also rejected.",
+        "Animated PNG (APNG) is not supported. The PNG input limit is 50 MiB (52,428,800 bytes); images beyond the dimension limits are also rejected.",
         "Reducing colors can change the appearance of semi-transparent areas and gradients. Compression can also reduce pixel dimensions.",
         "Once compression starts, it can time out after about 18 seconds per image. A timed-out job has no savable result.",
       ],

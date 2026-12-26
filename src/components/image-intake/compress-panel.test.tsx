@@ -24,6 +24,7 @@ describe("CompressPanel", () => {
       <CompressPanel
         messages={ja.ui}
         fileName="photo.jpg"
+        imageNumber={1}
         job={undefined}
         onCompress={vi.fn()}
         onCancel={vi.fn()}
@@ -39,6 +40,7 @@ describe("CompressPanel", () => {
       <CompressPanel
         messages={ja.ui}
         fileName="photo.jpg"
+        imageNumber={1}
         job={job}
         onCompress={vi.fn()}
         onCancel={vi.fn()}
@@ -62,6 +64,7 @@ describe("CompressPanel", () => {
       <CompressPanel
         messages={ja.ui}
         fileName="photo.jpg"
+        imageNumber={1}
         job={job}
         onCompress={vi.fn()}
         onCancel={onCancel}
@@ -87,6 +90,7 @@ describe("CompressPanel", () => {
       <CompressPanel
         messages={ja.ui}
         fileName="photo.jpg"
+        imageNumber={1}
         job={job}
         onCompress={vi.fn()}
         onCancel={vi.fn()}
@@ -98,7 +102,7 @@ describe("CompressPanel", () => {
   });
 
   it("done状態(unchanged): 「すでに目標容量以下です」と各種数値、プレビュー/保存導線を表示する", () => {
-    const blob = new Blob([new Uint8Array(8)], { type: "image/jpeg" });
+    const blob = new Blob([new Uint8Array(400_000)], { type: "image/jpeg" });
     const job: CompressionJob = {
       target: makeTarget(),
       status: {
@@ -126,23 +130,26 @@ describe("CompressPanel", () => {
       <CompressPanel
         messages={ja.ui}
         fileName="photo.jpg"
+        imageNumber={1}
         job={job}
         onCompress={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
 
-    expect(screen.getByText("すでに目標容量以下です")).toBeInTheDocument();
+    expect(
+      screen.getByText("元の画像はすでに上限以下です。再圧縮していません。"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/元容量:/)).toBeInTheDocument();
-    expect(screen.getByText(/圧縮後容量:/)).toBeInTheDocument();
+    expect(screen.getByText(/400,000 バイト/)).toBeInTheDocument();
     expect(screen.getByText(/削減率: 0%/)).toBeInTheDocument();
-    expect(screen.getByText(/出力形式: JPG/)).toBeInTheDocument();
+    expect(screen.getByText(/JPG · 1,000 × 800 px/)).toBeInTheDocument();
     expect(screen.queryByText(/エンコード回数/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "JPGを確認" })).toBeInTheDocument();
   });
 
   it("done状態(圧縮あり): 削減率・エンコード回数・リサイズ回数・処理時間を表示する", () => {
-    const blob = new Blob([new Uint8Array(8)], { type: "image/jpeg" });
+    const blob = new Blob([new Uint8Array(500_000)], { type: "image/jpeg" });
     const job: CompressionJob = {
       target: makeTarget(),
       status: {
@@ -170,13 +177,16 @@ describe("CompressPanel", () => {
       <CompressPanel
         messages={ja.ui}
         fileName="photo.jpg"
+        imageNumber={1}
         job={job}
         onCompress={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
 
-    expect(screen.getByText("圧縮が完了しました")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /^容量上限と同じです。画像\d+、.+$/ }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/削減率: 50%/)).toBeInTheDocument();
     expect(screen.getByText(/エンコード回数: 5/)).toBeInTheDocument();
     expect(screen.getByText(/リサイズ回数: 1/)).toBeInTheDocument();
@@ -197,6 +207,7 @@ describe("CompressPanel", () => {
       <CompressPanel
         messages={ja.ui}
         fileName="photo.jpg"
+        imageNumber={1}
         job={job}
         onCompress={onCompress}
         onCancel={vi.fn()}
@@ -204,7 +215,7 @@ describe("CompressPanel", () => {
     );
 
     expect(
-      screen.getByText("この画像は現在の最低画質・最小寸法では指定容量以下にできませんでした"),
+      screen.getByText("上限以下にできませんでした。 保存できる出力はありません。"),
     ).toBeInTheDocument();
     // 「画質劣化なし」等の断定表現は使用しない
     expect(screen.queryByText(/劣化なし/)).not.toBeInTheDocument();
@@ -222,6 +233,7 @@ describe("CompressPanel", () => {
       <CompressPanel
         messages={ja.ui}
         fileName="photo.jpg"
+        imageNumber={1}
         job={job}
         onCompress={vi.fn()}
         onCancel={vi.fn()}
@@ -243,26 +255,28 @@ describe("CompressPanel", () => {
       <CompressPanel
         messages={ja.ui}
         fileName="photo.jpg"
+        imageNumber={1}
         job={job}
         onCompress={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
 
-    expect(
-      screen.getByText("画像処理を開始できませんでした。もう一度お試しください。"),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "画像処理を開始できませんでした。もう一度お試しください。 保存できる出力はありません。",
+    );
     expect(
       screen.queryByText("OffscreenCanvasの2Dコンテキストを取得できませんでした"),
     ).not.toBeInTheDocument();
   });
 
-  it("queued/processing/error状態はrole属性でスクリーンリーダーへ通知される", () => {
+  it("queued/error状態はrole属性でスクリーンリーダーへ通知される", () => {
     const queuedJob: CompressionJob = { target: makeTarget(), status: { kind: "queued" } };
     const { rerender } = render(
       <CompressPanel
         messages={ja.ui}
         fileName="photo.jpg"
+        imageNumber={1}
         job={queuedJob}
         onCompress={vi.fn()}
         onCancel={vi.fn()}
@@ -278,12 +292,15 @@ describe("CompressPanel", () => {
       <CompressPanel
         messages={ja.ui}
         fileName="photo.jpg"
+        imageNumber={1}
         job={errorJob}
         onCompress={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent("達成できませんでした");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "上限以下にできませんでした。 保存できる出力はありません。",
+    );
   });
 
   describe("fixedTarget指定時(/compress-image-to-500kb等の固定容量ページ用)", () => {
@@ -292,6 +309,7 @@ describe("CompressPanel", () => {
         <CompressPanel
           messages={ja.ui}
           fileName="photo.jpg"
+          imageNumber={1}
           job={undefined}
           onCompress={vi.fn()}
           onCancel={vi.fn()}
@@ -311,6 +329,7 @@ describe("CompressPanel", () => {
         <CompressPanel
           messages={ja.ui}
           fileName="photo.jpg"
+          imageNumber={1}
           job={undefined}
           onCompress={onCompress}
           onCancel={vi.fn()}
@@ -331,6 +350,7 @@ describe("CompressPanel", () => {
         <CompressPanel
           messages={ja.ui}
           fileName="photo.jpg"
+          imageNumber={1}
           job={job}
           onCompress={vi.fn()}
           onCancel={vi.fn()}
@@ -342,7 +362,7 @@ describe("CompressPanel", () => {
     });
 
     it("done/error/cancelled後もボタンは再度押下でき、既存の結果表示ロジックをそのまま再利用する", () => {
-      const blob = new Blob([new Uint8Array(8)], { type: "image/jpeg" });
+      const blob = new Blob([new Uint8Array(400_000)], { type: "image/jpeg" });
       const job: CompressionJob = {
         target: makeTarget(),
         status: {
@@ -370,6 +390,7 @@ describe("CompressPanel", () => {
         <CompressPanel
           messages={ja.ui}
           fileName="photo.jpg"
+          imageNumber={1}
           job={job}
           onCompress={vi.fn()}
           onCancel={vi.fn()}
@@ -377,7 +398,9 @@ describe("CompressPanel", () => {
         />,
       );
 
-      expect(screen.getByText("圧縮が完了しました")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /^容量上限を満たしています。画像\d+、.+$/ }),
+      ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "圧縮する" })).not.toBeDisabled();
     });
 
@@ -387,6 +410,7 @@ describe("CompressPanel", () => {
         <CompressPanel
           messages={ja.ui}
           fileName="photo.jpg"
+          imageNumber={1}
           job={undefined}
           onCompress={onCompress}
           onCancel={vi.fn()}

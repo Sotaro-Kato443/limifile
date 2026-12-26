@@ -1737,3 +1737,41 @@ h1 {
   margin: 0;
   word-break: break-word;
 }
+
+/* Compact, exact size verdict shared by the target-size compression panels. */
+.compression-result-summary {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.compression-result-summary__heading {
+  margin-block: 0 0.375rem;
+  font-size: 1rem;
+}
+
+.compression-result-summary__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.375rem 1rem;
+  margin-block: 0.375rem;
+}
+
+.compression-result-summary__facts dd {
+  margin-inline-start: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.compression-result-summary__note {
+  margin-block: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.compression-result-announcement {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}

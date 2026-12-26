@@ -87,6 +87,28 @@ export const ja: CommonDictionary = {
       save: (formatLabel) => `${formatLabel}を保存`,
       share: "共有",
     },
+    compressionResult: {
+      heading: (verdict, fileName, imageNumber) => `${verdict}。画像${imageNumber}、${fileName}`,
+      within: "容量上限を満たしています",
+      exact: "容量上限と同じです",
+      over: "容量上限を超えています",
+      outputSize: "出力容量",
+      candidateSize: "候補の容量",
+      limit: "容量上限",
+      overBy: "超過容量",
+      outputDimensionsAndFormat: "出力形式・寸法",
+      bytes: (formatted) => `${formatted} バイト`,
+      approximate: (formatted) => `（約${formatted}）`,
+      sizeOnly: "容量のみの判定です。提出前に形式・寸法など、ほかの条件も確認してください。",
+      candidateWarning:
+        "候補は保存できますが、容量上限を超えているため、そのまま提出しないでください。",
+      invalidOutput: "出力を確認できませんでした。保存できる出力はありません。",
+      noOutput: "保存できる出力はありません。",
+      nextAction:
+        "提出先の上限は変えず、寸法条件に合う範囲で、ピクセル寸法が小さい元画像を試してください。別形式は提出先が受け付ける場合だけお試しください。",
+      originalUnchanged: "元の画像はすでに上限以下です。再圧縮していません。",
+      convertedJpgUnchanged: "変換したJPGはすでに上限以下です。追加の圧縮はしていません。",
+    },
     compressionPanel: {
       phaseLabel: {
         preparing: "圧縮準備中",
@@ -97,6 +119,7 @@ export const ja: CommonDictionary = {
       attemptSuffix: (attempt, maxAttempts) => ` (試行 ${attempt} / 最大${maxAttempts})`,
       compress: "圧縮する",
       queued: "圧縮待ち…",
+      needsReprocess: "容量上限を変更しました。新しい上限で圧縮し直してください。",
       alreadyUnderTarget: "すでに目標容量以下です",
       completed: "圧縮が完了しました",
       stats: {
@@ -113,8 +136,7 @@ export const ja: CommonDictionary = {
         secondsSuffix: "秒",
       },
       errors: {
-        "target-unreachable":
-          "この画像は現在の最低画質・最小寸法では指定容量以下にできませんでした",
+        "target-unreachable": "上限以下にできませんでした。",
         "encode-failed": "画像処理を開始できませんでした。もう一度お試しください。",
         "decode-failed": "画像を読み込めませんでした。別のファイルでお試しください。",
         "unsafe-dimensions": "画像のサイズが大きすぎるため、安全に処理できませんでした。",
@@ -124,7 +146,7 @@ export const ja: CommonDictionary = {
       targetInput: {
         label: "目標容量",
         unitAriaLabel: "容量の単位",
-        unitNote: "1KB=1,000バイトとして計算しています",
+        unitNote: "目標は10 KB〜50 MB。1 KB＝1,000バイト、1 MB＝1,000,000バイト。",
         errors: {
           empty: "目標容量を入力してください",
           "invalid-number": "数値を入力してください",
@@ -139,6 +161,7 @@ export const ja: CommonDictionary = {
       unsupportedAnimation: "アニメーションWebPには現在対応していません。",
       unsafeDimensions: "画像のサイズが大きすぎるため、安全に処理できませんでした。",
       heicSourceNote: "HEICはJPGに変換したうえで圧縮します",
+      heicInputLimit: "HEICの入力ファイルの処理上限は50 MiB（52,428,800バイト）です。",
       webpSourceNote: "WebPは透過を維持したまま、WebP形式で圧縮します。",
       unsupportedBrowser: "このブラウザは画像圧縮に必要な機能へ対応していません",
       formatNote:
@@ -154,6 +177,7 @@ export const ja: CommonDictionary = {
         "WebPは透過を維持したまま、WebP形式で圧縮します。アニメーションWebPには対応していません。 PNGはPNGのまま圧縮し、自動でWebPへ変換することはありません。アニメーションPNG(APNG)には対応していません。",
     },
     pngCompression: {
+      inputLimit: "PNGの入力ファイルの処理上限は50 MiB（52,428,800バイト）です。",
       formatMismatch: "PNG指定容量圧縮は現在PNGのみに対応しています",
       unsupportedBrowser: "このブラウザはPNG圧縮に必要な機能へ対応していません",
       workbenchNote:
@@ -198,9 +222,9 @@ export const ja: CommonDictionary = {
         overByTarget: (overBy) => `目標より約${overBy}大きい結果です`,
         overTargetNote: (target) => `この保存結果は目標容量(${target})を超えています。`,
         noCandidateNote: "保存できる候補がありませんでした。",
-        webpHintPrefix: "さらに小さくする場合は、",
+        webpHintPrefix: "提出先がWebPを受け付ける場合だけ、",
         webpHintLinkLabel: "WebPへの変換",
-        webpHintSuffix: "も試せます。",
+        webpHintSuffix: "をお試しください。",
       },
     },
     pngToWebp: {

@@ -87,6 +87,29 @@ export const en: CommonDictionary = {
       save: (formatLabel) => `Save ${formatLabel}`,
       share: "Share",
     },
+    compressionResult: {
+      heading: (verdict, fileName, imageNumber) => `${verdict}. Image ${imageNumber}, ${fileName}`,
+      within: "File size is within the limit",
+      exact: "File size matches the limit exactly",
+      over: "File size exceeds the limit",
+      outputSize: "Output size",
+      candidateSize: "Candidate size",
+      limit: "File size limit",
+      overBy: "Over by",
+      outputDimensionsAndFormat: "Output format and dimensions",
+      bytes: (formatted, singular) => `${formatted} ${singular ? "byte" : "bytes"}`,
+      approximate: (formatted) => `(about ${formatted})`,
+      sizeOnly:
+        "This checks file size only. Before submitting, check any format, dimension, or other requirements.",
+      candidateWarning:
+        "You can save this candidate, but don’t submit it as-is: it exceeds your file size limit.",
+      invalidOutput: "The output could not be verified. There’s no output to save.",
+      noOutput: "There’s no output to save.",
+      nextAction:
+        "Keep the required file size limit. Try a source image with smaller pixel dimensions if it still meets the submission’s dimension requirements. Use a different format only if it’s accepted.",
+      originalUnchanged: "The original image already fits. It wasn’t recompressed.",
+      convertedJpgUnchanged: "The converted JPG already fits. It wasn’t compressed again.",
+    },
     compressionPanel: {
       phaseLabel: {
         preparing: "Preparing to compress",
@@ -97,6 +120,7 @@ export const en: CommonDictionary = {
       attemptSuffix: (attempt, maxAttempts) => ` (attempt ${attempt} of ${maxAttempts})`,
       compress: "Compress",
       queued: "Waiting to compress…",
+      needsReprocess: "The size limit changed. Compress again to check the new limit.",
       alreadyUnderTarget: "Already under the target size",
       completed: "Compression complete",
       stats: {
@@ -113,8 +137,7 @@ export const en: CommonDictionary = {
         secondsSuffix: "s",
       },
       errors: {
-        "target-unreachable":
-          "This image could not be brought under the target size, even at the lowest quality and smallest dimensions.",
+        "target-unreachable": "Couldn’t get the file within the size limit.",
         "encode-failed": "Processing could not start. Please try again.",
         "decode-failed": "This image could not be read. Please try a different file.",
         "unsafe-dimensions": "This image is too large to process safely.",
@@ -124,7 +147,7 @@ export const en: CommonDictionary = {
       targetInput: {
         label: "Target size",
         unitAriaLabel: "Size unit",
-        unitNote: "Calculated using 1KB = 1,000 bytes.",
+        unitNote: "Set a limit from 10 KB to 50 MB. 1 KB = 1,000 bytes; 1 MB = 1,000,000 bytes.",
         errors: {
           empty: "Please enter a target size",
           "invalid-number": "Please enter a number",
@@ -139,6 +162,7 @@ export const en: CommonDictionary = {
       unsupportedAnimation: "Animated WebP is not currently supported.",
       unsafeDimensions: "This image is too large to process safely.",
       heicSourceNote: "HEIC images are converted to JPG before compression",
+      heicInputLimit: "The HEIC input file limit is 50 MiB (52,428,800 bytes).",
       webpSourceNote: "WebP is compressed to WebP, keeping transparency intact.",
       unsupportedBrowser: "This browser doesn't support the features needed for image compression",
       formatNote:
@@ -154,6 +178,7 @@ export const en: CommonDictionary = {
         "WebP is compressed to WebP, keeping transparency intact. Animated WebP is not supported. PNG stays PNG and is never auto-converted to WebP. Animated PNG (APNG) is not supported.",
     },
     pngCompression: {
+      inputLimit: "The PNG input file limit is 50 MiB (52,428,800 bytes).",
       formatMismatch: "Target-size PNG compression currently supports PNG only",
       unsupportedBrowser: "This browser doesn't support the features needed for PNG compression",
       workbenchNote:
@@ -199,7 +224,7 @@ export const en: CommonDictionary = {
         overByTarget: (overBy) => `About ${overBy} over the target`,
         overTargetNote: (target) => `This saved result exceeds the target size (${target}).`,
         noCandidateNote: "No savable result was produced.",
-        webpHintPrefix: "To shrink it further, you can also try ",
+        webpHintPrefix: "Only if your submission accepts WebP, try ",
         webpHintLinkLabel: "converting to WebP",
         webpHintSuffix: ".",
       },

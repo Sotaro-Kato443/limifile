@@ -12,10 +12,11 @@ export interface CompressTargetInputProps {
   messages: UiDictionary["compressionPanel"];
   /**
    * 目標容量(数値・単位・プリセット)が実際に変化した場合にのみ呼ばれる、任意のコールバック。
-   * 既存ページ(JPEG/HEIC/WebP圧縮)ではこれまで通り未指定のままでよく、その場合は挙動を変えない。
    * 値が変わらない操作(同じ値の再入力・既に選択中のプリセットの再クリック等)では呼ばない。
    */
   onTargetChange?: () => void;
+  /** 一般圧縮では、表記や単位の組合せが変わっても同じ有効バイト数なら旧結果を保持する。 */
+  compareTargetBytes?: boolean;
 }
 
 /**
@@ -29,6 +30,7 @@ export function CompressTargetInput({
   onCompress,
   messages,
   onTargetChange,
+  compareTargetBytes = false,
 }: CompressTargetInputProps) {
   const [rawValue, setRawValue] = useState(defaultValue !== undefined ? String(defaultValue) : "");
   const [unit, setUnit] = useState<SizeUnit>(defaultUnit ?? "KB");
@@ -45,33 +47,46 @@ export function CompressTargetInput({
     onCompress(parsed.target);
   }, [rawValue, unit, onCompress, messages]);
 
+  const notifyTargetChange = useCallback(
+    (nextValue: string, nextUnit: SizeUnit) => {
+      if (!onTargetChange || (nextValue === rawValue && nextUnit === unit)) return;
+      if (compareTargetBytes) {
+        const previous = parseTargetSizeInput(rawValue, unit);
+        const next = parseTargetSizeInput(nextValue, nextUnit);
+        if (previous.ok && next.ok && previous.target.bytes === next.target.bytes) return;
+      }
+      onTargetChange();
+    },
+    [compareTargetBytes, onTargetChange, rawValue, unit],
+  );
+
   const handleValueInput = useCallback(
     (event: TargetedEvent<HTMLInputElement>) => {
       const nextValue = (event.target as HTMLInputElement).value;
-      if (nextValue !== rawValue) onTargetChange?.();
+      notifyTargetChange(nextValue, unit);
       setRawValue(nextValue);
     },
-    [rawValue, onTargetChange],
+    [notifyTargetChange, unit],
   );
 
   const handleUnitChange = useCallback(
     (event: TargetedEvent<HTMLSelectElement>) => {
       const nextUnit = (event.target as HTMLSelectElement).value as SizeUnit;
-      if (nextUnit !== unit) onTargetChange?.();
+      notifyTargetChange(rawValue, nextUnit);
       setUnit(nextUnit);
     },
-    [unit, onTargetChange],
+    [notifyTargetChange, rawValue],
   );
 
   const handlePresetClick = useCallback(
     (value: number, presetUnit: SizeUnit) => {
       const nextValue = String(value);
-      if (nextValue !== rawValue || presetUnit !== unit) onTargetChange?.();
+      notifyTargetChange(nextValue, presetUnit);
       setRawValue(nextValue);
       setUnit(presetUnit);
       setError(null);
     },
-    [rawValue, unit, onTargetChange],
+    [notifyTargetChange],
   );
 
   return (
