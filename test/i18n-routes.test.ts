@@ -399,3 +399,13 @@ describe("Workerにはlocaleが渡されていない", () => {
     expect(source).not.toMatch(/\blocale\b/);
   });
 });
+
+it("1MB固定ページは日本語の薄い入口のみで、既存Workbenchを再利用する", () => {
+  const source = readSrc("src/pages/ja/compress-image-to-1mb.astro");
+  expect(source).toMatch(
+    /<FixedTargetCompressionPage\s+locale="ja"\s+pageKey="compress-image-to-1mb"\s+targetMB=\{1\}\s*\/>/,
+  );
+  expect(source).toContain("/FixedTargetCompressionPage.astro");
+  expect(source).not.toContain("Workbench");
+  expect(existsSync(path.join(root, "src/pages/compress-image-to-1mb.astro"))).toBe(false);
+});

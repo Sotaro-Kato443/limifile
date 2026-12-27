@@ -1,4 +1,4 @@
-import type { ToolPageKey } from "../../config/tool-page-config";
+import type { EnglishToolPageKey } from "../../config/tool-page-config";
 import type { ToolContent } from "../schema";
 
 /**
@@ -6,7 +6,7 @@ import type { ToolContent } from "../schema";
  * (公開ページは引き続きlocale="ja"のみ)。en/jaが同じToolContentを満たすことを
  * 型・テストの両方で保証するために用意する。
  */
-export const en: Record<ToolPageKey, ToolContent> = {
+export const en: Record<EnglishToolPageKey, ToolContent> = {
   default: {
     heading: "Make image processing simpler",
     description:

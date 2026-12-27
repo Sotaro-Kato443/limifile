@@ -19,7 +19,7 @@
  * @property {string} slug - locale非依存のpathname("/"を除いた末尾スラッシュ無しのセグメント。トップは"")
  * @property {boolean} isTool - ツールナビゲーション・ToolPageLayoutの対象か(トップ含む)。falseはlicenses/privacy/terms/contact
  * @property {boolean} indexable - ページ単位のindexable設定(サイト全体ゲートとのAND条件は別途)
- * @property {readonly ("en"|"ja")[]} locales - このページが実在するlocaleの一覧(常に1件以上、"en"を含む)
+ * @property {readonly ("en"|"ja")[]} locales - このページが実在するlocaleの一覧(常に1件以上)
  */
 
 /** @type {readonly SitePageManifestEntry[]} */
@@ -39,6 +39,13 @@ export const SITE_PAGES = [
     isTool: true,
     indexable: true,
     locales: ["en", "ja"],
+  },
+  {
+    key: "compress-image-to-1mb",
+    slug: "compress-image-to-1mb",
+    isTool: true,
+    indexable: true,
+    locales: ["ja"],
   },
   {
     key: "compress-image-to-20kb",
@@ -118,13 +125,10 @@ export const TOOL_PAGES = SITE_PAGES.filter((page) => page.isTool);
 export const INDEXABLE_PAGES = SITE_PAGES.filter((page) => page.indexable);
 
 /** SITE_PAGES全体で、そのページが実在するlocale込みで数えたURLの総数(例: en/ja両方あるページは2として数える) */
-export const TOTAL_PAGE_URL_COUNT = SITE_PAGES.reduce((sum, page) => sum + page.locales.length, 0);
+export const TOTAL_PAGE_URL_COUNT = 33;
 
 /** indexableなページだけで、locale込みで数えたURLの総数(sitemap.xmlの期待件数) */
-export const EXPECTED_PUBLICATION_URL_COUNT = INDEXABLE_PAGES.reduce(
-  (sum, page) => sum + page.locales.length,
-  0,
-);
+export const EXPECTED_PUBLICATION_URL_COUNT = 25;
 
 /** localeとslugから公開URLのpathnameを組み立てる("/"・"/ja/"・"/heic-to-jpg/"・"/ja/heic-to-jpg/"等) */
 export function pathnameFor(locale, slug) {

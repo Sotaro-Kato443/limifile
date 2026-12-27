@@ -3,13 +3,13 @@
  * PR "search publication files"(robots.txt・sitemap.xml)を検証するスクリプト。
  *
  * Phase A: 通常build(PUBLIC_ALLOW_INDEXINGを確実に除いた状態)
- *   - 通常ページ32件(en/ja計9ツール×2 + 英語専用固定容量4ページ・avif-to-jpg・signature-resizerの
+ *   - 通常ページ33件(en/ja計9ツール×2 + 英語専用固定容量4ページ・avif-to-jpg・signature-resizerの
  *     計6ページ×1、licenses/privacy/terms/contactの8件込み)がすべてnoindex,nofollow
  *   - 404×2がnoindex
  *   - dist/robots.txt・dist/sitemap.xmlが存在しない
  *
  * Phase B: release-mode build(PUBLIC_ALLOW_INDEXING=true)
- *   - indexableな15 tool page key(トップ含む、うち6件は英語専用) × locale = 24ページの
+ *   - indexableな16 tool page key(トップ含む、うち6件は英語専用・1件は日本語専用) × locale = 25ページの
  *     noindexが外れている(scripts/lib/site-pages.mjsのSITE_PAGES/INDEXABLE_PAGES参照)
  *   - licenses/privacy/terms/contact(en/ja計8件)はnoindexのまま
  *   - 404×2はnoindexのまま
@@ -224,6 +224,12 @@ if (existsSync(sitemapPath)) {
     ["20kb", "50kb", "100kb", "200kb"].every(
       (slug) => !parsedUrls.includes(`${PRODUCTION_ORIGIN}/ja/compress-image-to-${slug}/`),
     ),
+  );
+
+  check(
+    "sitemap.xml: 日本語専用1MBのみ収録（英語版なし）",
+    parsedUrls.includes(`${PRODUCTION_ORIGIN}/ja/compress-image-to-1mb/`) &&
+      !parsedUrls.includes(`${PRODUCTION_ORIGIN}/compress-image-to-1mb/`),
   );
 
   for (const url of parsedUrls) {

@@ -14,6 +14,7 @@ const TOOL_PAGE_KEYS = new Set<PublicPageKey>([
   "heic-to-jpg",
   "compress-image",
   "compress-image-to-500kb",
+  "compress-image-to-1mb",
   "compress-image-to-20kb",
   "compress-image-to-50kb",
   "compress-image-to-100kb",
@@ -91,4 +92,16 @@ describe("SITE_PAGES(scripts/lib/site-pages.mjs)とTypeScript側の実装が一�
     const page = SITE_PAGES.find((p) => p.slug === "compress-image-to-500kb");
     expect(page?.locales).toEqual(["en", "ja"]);
   });
+});
+
+it("実在する33公開URLに日本語専用1MBを1件だけ追加する", () => {
+  const manifestPage = SITE_PAGES.find((page) => page.key === "compress-image-to-1mb");
+  expect(manifestPage).toEqual({
+    key: "compress-image-to-1mb",
+    slug: "compress-image-to-1mb",
+    isTool: true,
+    indexable: true,
+    locales: ["ja"],
+  });
+  expect(SITE_PAGES.flatMap((page) => page.locales)).toHaveLength(33);
 });

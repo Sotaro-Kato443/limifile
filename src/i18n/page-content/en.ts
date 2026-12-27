@@ -1,4 +1,4 @@
-import type { PageContent } from "../page-content-types";
+import type { EnglishPageContent } from "../page-content-types";
 
 const FEATURES_HEADING = "What this tool does";
 const HOW_TO_HEADING = "How to use it";
@@ -14,7 +14,7 @@ const POPULAR_SIZES_HEADING = "Popular target sizes";
  * 弱めたり強めたりせずに自然な英語で表現する(PR A3: search-readiness content)。
  * 各段落・箇条書きはsrc/components/**・test/**から確認した実装事実のみを根拠にしている。
  */
-export const en: PageContent = {
+export const en: EnglishPageContent = {
   home: {
     cardsAriaLabel: "Available tools",
     intro: [

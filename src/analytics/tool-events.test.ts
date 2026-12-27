@@ -60,3 +60,15 @@ describe("trackToolEvent", () => {
     expect(track).not.toHaveBeenCalled();
   });
 });
+
+it("日本語専用1MBは既存の固定tool_idだけを送り、存在しない英語パスは計測しない", () => {
+  const track = vi.fn();
+  window.umami = { track };
+  window.history.replaceState({}, "", "/ja/compress-image-to-1mb/");
+  trackToolEvent({ name: "download" });
+  expect(track).toHaveBeenCalledExactlyOnceWith("download", { tool_id: "compress-image-to-1mb" });
+  window.history.replaceState({}, "", "/compress-image-to-1mb/");
+  expect(resolveCurrentToolId("/compress-image-to-1mb/")).toBeNull();
+  trackToolEvent({ name: "download" });
+  expect(track).toHaveBeenCalledTimes(1);
+});

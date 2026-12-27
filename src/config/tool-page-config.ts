@@ -4,11 +4,12 @@ import {
   buildLocalizedPagePath,
   getLocalesForPage,
   type EnOnlyPublicPageKey,
+  type JaOnlyPublicPageKey,
   type PublicPageKey,
 } from "./public-pages";
 
 /**
- * ツールページ(トップ含む)のkey。公開ページ全体(ツール15件+licenses+信頼ページ3件)を管理する
+ * ツールページ(トップ含む)のkey。公開ページ全体(ツール16件+licenses+信頼ページ3件)を管理する
  * PublicPageKey(public-pages.ts)から、licenses・privacy・terms・contactを除いたsubsetとして
  * 定義する。これらはツールナビゲーション・ツールカードの対象外のため、この型に含めない。
  */
@@ -17,17 +18,11 @@ export type ToolPageKey = Exclude<PublicPageKey, "licenses" | "privacy" | "terms
 /** ToolPageKeyのうち、英語版のみが存在するもの(public-pages.tsのEnOnlyPublicPageKeyのsubset) */
 export type EnOnlyToolPageKey = Extract<ToolPageKey, EnOnlyPublicPageKey>;
 
-/** ToolPageKeyのうち、en/ja両方が実在するもの。src/i18n/tool-content・page-content配下の
- * 日本語コンテンツが満たすべきkey集合はこちらを使う(英語専用ページの「偽の日本語コンテンツ」を
- * 型で要求しないため)。
- *
- * このkeyがLocalizedToolPageKeyかどうかを判定するruntime type guardは、あえてこのファイルには
- * 置かない。src/i18n/get-tool-content.tsがこのファイルの`getToolContent`をvalue importしている
- * ため、ここで`isEnOnlyPage`をvalue importして判定関数を公開すると、get-tool-content.ts側から
- * それをvalue importした瞬間にget-tool-content.ts <-> tool-page-config.ts間でruntimeの循環
- * importが生じる。判定が必要な箇所(get-tool-content.ts・page-content-types.ts)は、
- * それぞれpublic-pages.tsのisEnOnlyPageを直接使ってローカルに同等のguardを定義する。 */
-export type LocalizedToolPageKey = Exclude<ToolPageKey, EnOnlyToolPageKey>;
+/** 日本語専用・言語ごとの実装集合・両言語の共通集合を区別する。 */
+export type JaOnlyToolPageKey = Extract<ToolPageKey, JaOnlyPublicPageKey>;
+export type EnglishToolPageKey = Exclude<ToolPageKey, JaOnlyToolPageKey>;
+export type JapaneseToolPageKey = Exclude<ToolPageKey, EnOnlyToolPageKey>;
+export type LocalizedToolPageKey = Extract<EnglishToolPageKey, JapaneseToolPageKey>;
 
 /**
  * ツールページのlocale非依存の定義。見出し・説明・ナビラベル等のlocale依存文言は
@@ -36,7 +31,7 @@ export type LocalizedToolPageKey = Exclude<ToolPageKey, EnOnlyToolPageKey>;
 export interface ToolDefinition {
   key: ToolPageKey;
   /**
-   * 検索エンジンへのインデックスを許可してよいか(ページ個別設定)。トップ+ツール14ページ
+   * 検索エンジンへのインデックスを許可してよいか(ページ個別設定)。トップ+ツール15ページ
    * (固定容量20/50/100/200KBの4ページ、png-to-jpg・webp-to-jpg・avif-to-jpg・signature-resizer含む)
    * とも機能・固有コンテンツ
    * (SEO title/meta description/導入文/特徴/使い方/制約/プライバシー/FAQ/関連リンク)が
@@ -56,6 +51,7 @@ const TOOL_DEFINITIONS: Record<ToolPageKey, ToolDefinition> = {
   "heic-to-jpg": { key: "heic-to-jpg", indexable: true },
   "compress-image": { key: "compress-image", indexable: true },
   "compress-image-to-500kb": { key: "compress-image-to-500kb", indexable: true },
+  "compress-image-to-1mb": { key: "compress-image-to-1mb", indexable: true },
   "compress-image-to-20kb": { key: "compress-image-to-20kb", indexable: true },
   "compress-image-to-50kb": { key: "compress-image-to-50kb", indexable: true },
   "compress-image-to-100kb": { key: "compress-image-to-100kb", indexable: true },

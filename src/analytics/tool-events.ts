@@ -1,4 +1,8 @@
-import { resolvePublicPageKeyStrict, type PublicPageKey } from "../config/public-pages";
+import {
+  getLocalesForPage,
+  resolvePublicPageKeyStrict,
+  type PublicPageKey,
+} from "../config/public-pages";
 import type { ToolPageKey } from "../config/tool-page-config";
 import { stripLocalePrefix } from "../i18n/urls";
 
@@ -59,9 +63,9 @@ function isToolPageKey(pageKey: PublicPageKey | null): pageKey is ToolPageKey {
 }
 
 export function resolveCurrentToolId(pathname: string): ToolPageKey | null {
-  const { pathname: pathnameWithoutLocale } = stripLocalePrefix(pathname);
+  const { locale, pathname: pathnameWithoutLocale } = stripLocalePrefix(pathname);
   const pageKey = resolvePublicPageKeyStrict(pathnameWithoutLocale);
-  return isToolPageKey(pageKey) ? pageKey : null;
+  return isToolPageKey(pageKey) && getLocalesForPage(pageKey).includes(locale) ? pageKey : null;
 }
 
 /**

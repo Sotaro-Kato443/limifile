@@ -3,12 +3,12 @@
  * ツールページ群(トップ含む15 key。うち固定容量20/50/100/200KBの4 key・avif-to-jpg・signature-resizerの
  * 計6 keyは英語専用)の検索公開コンテンツ整備 + page-level indexable有効化を検証するスクリプト。
  *
- * 通常build(PUBLIC_ALLOW_INDEXING未設定)で、24 tool pages(9 key×en/ja + 6 key×en)の
+ * 通常build(PUBLIC_ALLOW_INDEXING未設定)で、25 tool pages(9 key×en/ja + 6 key×en + 1 key×ja)の
  * title/description一意性・h1・canonical/hreflang(実在するlocale数ぶん)/x-default・
  * SoftwareApplication JSON-LD・FAQPage等の未追加・FAQ/関連リンク/人気の容量リンクの
  * 静的表示・言語混在なし・禁止表現なしを検証したうえで、依然として全ページnoindexであることを確認する。
  *
- * さらにrelease-mode build(PUBLIC_ALLOW_INDEXING=true)を一時的に生成し、これら24ページの
+ * さらにrelease-mode build(PUBLIC_ALLOW_INDEXING=true)を一時的に生成し、これら25ページの
  * noindexが外れる一方、licenses/privacy/terms/contact(8件)と404(2件)はnoindexのままであることを
  * 確認する。release-modeにおけるrobots.txt/sitemap.xmlの詳細な内容検証(URL一覧・順序・XML構造・
  * robots directive等)は scripts/verify-search-publication.mjs へ集約したため、ここでは両ファイルが
@@ -68,13 +68,8 @@ function withHtmlLang(entries) {
 const toolPages = withHtmlLang(expandPages(SITE_PAGES.filter((page) => page.isTool)));
 const infoPages = withHtmlLang(expandPages(SITE_PAGES.filter((page) => !page.isTool)));
 
-/**
- * popular sizes導線(20/50/100/200/500KB相互リンク)を持つページ(page-content/en.tsの実装と対応させる)。
- * compress-image・compress-image-to-500kbは英語版だけがこの導線を持つ(日本語版には
- * リンク先の固定容量20/50/100/200KBページが存在しないため、page-content/ja.ts側は
- * popularSizesLinks: []のまま)。残り4件(20/50/100/200KB)はそもそも英語版しか存在しない。
- */
-const POPULAR_SIZES_PAGE_KEYS = [
+/** 既存英語リンクの範囲を保ち、日本語2ページの1MB導線だけを追加。 */
+const EN_POPULAR_SIZES_PAGE_KEYS = [
   "compress-image",
   "compress-image-to-500kb",
   "compress-image-to-20kb",
@@ -82,8 +77,11 @@ const POPULAR_SIZES_PAGE_KEYS = [
   "compress-image-to-100kb",
   "compress-image-to-200kb",
 ];
+const JA_1MB_LINK_SOURCES = ["compress-image", "compress-image-to-500kb"];
 function expectsPopularSizesSection(page) {
-  return POPULAR_SIZES_PAGE_KEYS.includes(page.key) && page.locale === "en";
+  return page.locale === "en"
+    ? EN_POPULAR_SIZES_PAGE_KEYS.includes(page.key)
+    : JA_1MB_LINK_SOURCES.includes(page.key);
 }
 
 // ============================================================
@@ -93,7 +91,7 @@ console.log("=== 通常build(PUBLIC_ALLOW_INDEXING未設定)を検証 ===");
 runBuild();
 
 check(
-  `${EXPECTED_PUBLICATION_URL_COUNT} tool pages(13 key、うち4件は英語専用×locale)が定義されている`,
+  `${EXPECTED_PUBLICATION_URL_COUNT} tool pages(16 key、英語専用6・日本語専用1)が定義されている`,
   toolPages.length === EXPECTED_PUBLICATION_URL_COUNT,
   `実際: ${toolPages.length}`,
 );
@@ -191,8 +189,8 @@ for (const page of toolPages) {
   const hreflangMatches = [
     ...html.matchAll(/<link\s+rel="alternate"\s+hreflang="([^"]*)"\s+href="([^"]*)"/g),
   ].filter((m) => m[1] !== "x-default");
-  const pageLocaleCount =
-    SITE_PAGES.find((sitePage) => sitePage.key === page.key)?.locales.length ?? 0;
+  const pageLocales = SITE_PAGES.find((sitePage) => sitePage.key === page.key)?.locales ?? [];
+  const pageLocaleCount = pageLocales.length;
   check(
     `${page.url}: hreflangが実在するlocale数(${pageLocaleCount})件ぶん存在する`,
     hreflangMatches.length === pageLocaleCount,
@@ -203,11 +201,16 @@ for (const page of toolPages) {
     /<link\s+rel="alternate"\s+hreflang="x-default"\s+href="([^"]*)"/,
   );
   const expectedEnUrl = page.key === "default" ? `${origin}/` : `${origin}/${page.key}/`;
-  check(`${page.url}: x-defaultが英語版(${expectedEnUrl})`, xDefault === expectedEnUrl);
+  const expectedXDefault = pageLocales.includes("en") ? expectedEnUrl : expectedCanonical;
+  check(`${page.url}: x-defaultが実在する既定ページ`, xDefault === expectedXDefault);
   if (pageLocaleCount === 1) {
     check(
-      `${page.url}: 英語専用ページなのでhreflang="en"がcanonical(自己参照)と一致する`,
-      hreflangMatches[0]?.[2] === expectedCanonical,
+      `${page.url}: 単一言語ページのhreflangが実在localeとcanonical(自己参照)に一致する`,
+      hreflangMatches[0]?.[1] === page.locale && hreflangMatches[0]?.[2] === expectedCanonical,
+    );
+    check(
+      `${page.url}: 単一言語ページの言語切替を描画しない`,
+      !html.includes('class="language-switcher"'),
     );
   }
 
@@ -256,14 +259,20 @@ for (const page of toolPages) {
     const hasPopularSizesSection = html.includes("tool-page-popular-sizes");
     if (expectsPopularSizesSection(page)) {
       check(`${page.url}: 「人気の容量」セクションが存在する`, hasPopularSizesSection);
-      check(
-        `${page.url}: 「人気の容量」リンクが4〜5件存在する(20/50/100/200/500KBの組み合わせ)`,
-        (() => {
-          const popularSection = html.split("tool-page-popular-sizes")[1] ?? "";
-          const linkCount = (popularSection.split("</ul>")[0]?.match(/<li>/g) ?? []).length;
-          return linkCount >= 4 && linkCount <= 5;
-        })(),
-      );
+      const popularSection =
+        (html.split("tool-page-popular-sizes")[1] ?? "").split("</ul>")[0] ?? "";
+      const linkCount = (popularSection.match(/<li>/g) ?? []).length;
+      if (page.locale === "ja") {
+        check(
+          `${page.url}: 「人気の容量」に日本語1MBへの1件だけを表示`,
+          linkCount === 1 && popularSection.includes('href="/ja/compress-image-to-1mb/"'),
+        );
+      } else {
+        check(
+          `${page.url}: 「人気の容量」リンクが4〜5件存在する(20/50/100/200/500KBの組み合わせ)`,
+          linkCount >= 4 && linkCount <= 5,
+        );
+      }
     } else {
       check(
         `${page.url}: 「人気の容量」セクションを持たない(対象外ページ)`,
@@ -273,6 +282,10 @@ for (const page of toolPages) {
   }
 
   if (page.locale === "en") {
+    check(
+      `${page.url}: 日本語専用1MBへのリンクなし`,
+      !/href="[^"]*compress-image-to-1mb/.test(html),
+    );
     for (const marker of JAPANESE_TOOL_MARKERS) {
       check(`${page.url}: 日本語見出し「${marker}」を含まない`, !html.includes(marker));
     }

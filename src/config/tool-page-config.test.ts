@@ -365,3 +365,24 @@ describe("reserved localeはroute生成対象にならない(getToolContentの�
     expect(RESERVED_LOCALES.every((locale) => !locale.isEnabled)).toBe(true);
   });
 });
+
+describe("1MB専用ツールの日本語コンテンツ", () => {
+  const key = "compress-image-to-1mb";
+  it("既存の日本語SEOタイトルと重複せず、英語文言を持たない", () => {
+    const content = getToolContent("ja", key);
+    expect(content.heading).toBe("画像を1MB以下に圧縮");
+    expect(content.seoTitle).toBe("画像を1MB以下に圧縮（写真・提出用） | LimiFile");
+    expect(content.description).toContain("1,000,000バイト");
+    const oldJaContent = LOCALIZED_KEYS.map((oldKey) => getToolContent("ja", oldKey));
+    expect(oldJaContent.map((item) => item.seoTitle)).not.toContain(content.seoTitle);
+    expect(oldJaContent.map((item) => item.description)).not.toContain(content.description);
+    expect(() => getToolContent("en", key)).toThrow(/has no English content/);
+  });
+  it("公開ゲートを維持し、主要カードとグローバルナビを増やさない", () => {
+    expect(getToolDefinition(key)).toEqual({ key, indexable: true });
+    for (const locale of ["en", "ja"] as const) {
+      expect(getToolCards(locale).map((card) => card.key)).not.toContain(key);
+      expect(resolveNavItems(locale).map((item) => item.key)).not.toContain(key);
+    }
+  });
+});

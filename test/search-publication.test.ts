@@ -242,6 +242,12 @@ describe("collectPublicationUrls — 実サイト構成(SITE_PAGES由来、固�
     expect(urls).toContain(`${PRODUCTION_ORIGIN}/ja/compress-image-to-500kb/`);
   });
 
+  it("日本語専用1MBを収録し、存在しない英語版は含めない", () => {
+    const urls = collectPublicationUrls(buildRealSiteEntries());
+    expect(urls).toContain(`${PRODUCTION_ORIGIN}/ja/compress-image-to-1mb/`);
+    expect(urls).not.toContain(`${PRODUCTION_ORIGIN}/compress-image-to-1mb/`);
+  });
+
   it("SITE_PAGESの全indexable URLに重複がない", () => {
     const urls = collectPublicationUrls(buildRealSiteEntries());
     expect(new Set(urls).size).toBe(urls.length);
@@ -267,7 +273,7 @@ describe("decideSearchPublicationAction", () => {
     expect(result.reason).toContain("14件");
   });
 
-  it("expectedCountを省略すると、サイト全体のEXPECTED_PUBLICATION_URL_COUNT(現在24件: indexableな15ページ×locale)がデフォルトになる", () => {
+  it("expectedCountを省略すると、サイト全体のEXPECTED_PUBLICATION_URL_COUNT(現在25件)がデフォルトになる", () => {
     expect(decideSearchPublicationAction("true", EXPECTED_PUBLICATION_URL_COUNT)).toEqual({
       action: "generate",
     });
@@ -278,8 +284,8 @@ describe("decideSearchPublicationAction", () => {
 });
 
 describe("EXPECTED_PUBLICATION_URL_COUNT / SITE_PAGES — 実サイトのページ構成を反映する単一の情報源", () => {
-  it("24件(indexableな15ページ: en/ja両方9ページ×2 + 英語専用6ページ×1)である", () => {
-    expect(EXPECTED_PUBLICATION_URL_COUNT).toBe(24);
+  it("25件(en/ja両方9ページ×2 + 英語専用6ページ + 日本語専用1ページ)である", () => {
+    expect(EXPECTED_PUBLICATION_URL_COUNT).toBe(25);
   });
 
   it("固定容量4ページ(20/50/100/200KB)はlocalesが['en']のみである(日本語版を作らない方針)", () => {

@@ -1,5 +1,9 @@
-import { isEnOnlyPage } from "../config/public-pages";
-import type { EnOnlyToolPageKey, ToolPageKey } from "../config/tool-page-config";
+import type {
+  EnglishToolPageKey,
+  JapaneseToolPageKey,
+  LocalizedToolPageKey,
+  ToolPageKey,
+} from "../config/tool-page-config";
 
 /**
  * 「このページについて」等の説明文中に現れる1セグメント。
@@ -125,28 +129,16 @@ export interface HomePageContent {
 
 export type ToolPageAboutKey = Exclude<ToolPageKey, "default">;
 
-/** ToolPageAboutKeyのうち、en/ja両方が実在するもの(日本語コンテンツが満たすべきkey集合) */
-export type LocalizedToolPageAboutKey = Exclude<ToolPageAboutKey, EnOnlyToolPageKey>;
+export type LocalizedToolPageAboutKey = Exclude<LocalizedToolPageKey, "default">;
 
-/**
- * ToolPageAboutKeyがLocalizedToolPageAboutKey(en/ja両方が実在する)かどうかを判定する
- * runtime type guard。public-pages.tsのisEnOnlyPageを単一の情報源として使う。
- * get-page-content.tsのgetToolPageAboutが、castによる型の嘘ではなく実際の検証として使う。
- */
-export function isLocalizedToolPageAboutKey(
-  key: ToolPageAboutKey,
-): key is LocalizedToolPageAboutKey {
-  return !isEnOnlyPage(key);
+/** 英語で実在するツールのみ。 */
+export interface EnglishPageContent {
+  home: HomePageContent;
+  tools: Record<Exclude<EnglishToolPageKey, "default">, ToolPageAboutContent>;
 }
 
-/** 英語(全ToolPageAboutKeyを実装する)向けの型 */
-export interface PageContent {
+/** 日本語で実在するツールのみ。 */
+export interface JapanesePageContent {
   home: HomePageContent;
-  tools: Record<ToolPageAboutKey, ToolPageAboutContent>;
-}
-
-/** 日本語等、英語専用ページ(EnOnlyToolPageKey)を持たないlocale向けの型 */
-export interface LocalizedPageContent {
-  home: HomePageContent;
-  tools: Record<LocalizedToolPageAboutKey, ToolPageAboutContent>;
+  tools: Record<Exclude<JapaneseToolPageKey, "default">, ToolPageAboutContent>;
 }
