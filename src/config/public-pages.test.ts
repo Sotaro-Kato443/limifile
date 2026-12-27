@@ -25,8 +25,8 @@ const EN_ONLY_KEYS: PublicPageKey[] = [
 ];
 
 describe("PUBLIC_PAGE_KEYS", () => {
-  it("全19key(トップ+ツール14+licenses+privacy+terms+contact)を持つ", () => {
-    expect(PUBLIC_PAGE_KEYS).toHaveLength(19);
+  it("全20key(トップ+ツール15+licenses+privacy+terms+contact)を持つ", () => {
+    expect(PUBLIC_PAGE_KEYS).toHaveLength(20);
     expect(PUBLIC_PAGE_KEYS).toContain("default");
     expect(PUBLIC_PAGE_KEYS).toContain("compress-image-to-500kb");
     for (const key of EN_ONLY_KEYS) {
@@ -73,9 +73,13 @@ describe("isEnOnlyPage / getLocalesForPage", () => {
     }
   });
 
-  it("全PublicPageKeyについて、getLocalesForPageは常に'en'を含む(DEFAULT_LOCALE)", () => {
+  it("1MB以外は既定英語が実在し、1MBは日本語のみ", () => {
     for (const key of PUBLIC_PAGE_KEYS) {
-      expect(getLocalesForPage(key)).toContain("en");
+      if (key === "compress-image-to-1mb") {
+        expect(getLocalesForPage(key)).toEqual(["ja"]);
+      } else {
+        expect(getLocalesForPage(key)).toContain("en");
+      }
     }
   });
 });
@@ -89,7 +93,7 @@ describe("getPagePathnameWithoutLocale", () => {
     expect(getPagePathnameWithoutLocale("licenses")).toBe("/licenses");
   });
 
-  it("全19keyで重複しないpathnameを持つ", () => {
+  it("全20keyで重複しないpathnameを持つ", () => {
     const pathnames = PUBLIC_PAGE_KEYS.map((key) => getPagePathnameWithoutLocale(key));
     expect(new Set(pathnames).size).toBe(pathnames.length);
   });
@@ -139,12 +143,12 @@ describe("buildLocalizedPagePath", () => {
     );
   });
 
-  it("実在するlocaleの組み合わせだけで、重複しない32件の公開URLを生成する(19key、うち6keyは英語のみ)", () => {
+  it("実在するlocaleの組み合わせだけで、重複しない33件の公開URLを生成する(20key、英語専用6・日本語専用1)", () => {
     const paths = PUBLIC_PAGE_KEYS.flatMap((key) =>
       getLocalesForPage(key).map((locale) => buildLocalizedPagePath(locale, key)),
     );
-    expect(paths).toHaveLength(32);
-    expect(new Set(paths).size).toBe(32);
+    expect(paths).toHaveLength(33);
+    expect(new Set(paths).size).toBe(33);
     for (const p of paths) {
       expect(p === "/" || p.endsWith("/")).toBe(true);
       expect(p).not.toMatch(/\/\//);
@@ -206,7 +210,7 @@ describe("buildPageAlternateUrls", () => {
 });
 
 describe("buildXDefaultUrl", () => {
-  it("常に英語版(既定言語)のURLを返す", () => {
+  it("英語があれば既定言語のURLを返す", () => {
     expect(buildXDefaultUrl(origin, "heic-to-jpg")).toBe("https://limifile.com/heic-to-jpg/");
     expect(buildXDefaultUrl(origin, "default")).toBe("https://limifile.com/");
     expect(buildXDefaultUrl(origin, "licenses")).toBe("https://limifile.com/licenses/");
@@ -231,5 +235,22 @@ describe("resolvePublicPageKeyStrict", () => {
       const pathname = getPagePathnameWithoutLocale(key);
       expect(resolvePublicPageKeyStrict(pathname)).toBe(key satisfies PublicPageKey);
     }
+  });
+});
+
+describe("日本語専用1MBの公開経路", () => {
+  const key = "compress-image-to-1mb";
+  const jaPath = "/ja/compress-image-to-1mb/";
+  it("日英の未実装localeには公開パスを返さない", () => {
+    expect(buildLocalizedPagePath("ja", key)).toBe(jaPath);
+    expect(() => buildLocalizedPagePath("en", key)).toThrow(/no "en" route/);
+    expect(() => buildLocalizedPagePath("ja", "compress-image-to-20kb")).toThrow(/no "ja" route/);
+  });
+  it("canonical・hreflang ja・x-defaultが唯一実在する日本語版を指す", () => {
+    expect(buildLocalizedPageUrl(origin, "ja", key)).toBe(origin + jaPath);
+    expect(buildPageAlternateUrls(origin, key)).toEqual([
+      { locale: "ja", hreflang: "ja", href: origin + jaPath },
+    ]);
+    expect(buildXDefaultUrl(origin, key)).toBe(origin + jaPath);
   });
 });

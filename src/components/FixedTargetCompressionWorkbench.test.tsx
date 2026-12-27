@@ -1505,4 +1505,186 @@ describe("FixedTargetCompressionWorkbench — targetは呼び出し側が任意�
       expect.anything(),
     );
   });
+
+  const target1mb = toCompressionTarget(1, "MB");
+
+  it.each([
+    [999_999, "容量上限を満たしています", "999,999"],
+    [1_000_000, "容量上限と同じです", "1,000,000"],
+  ])(
+    "1MB: 有効JPEG %sバイトの境界を判定し、元データのまま保存できる",
+    async (size, verdict, bytes) => {
+      render(<FixedTargetCompressionWorkbench locale="ja" target={target1mb} />);
+      const input = screen.getByLabelText(/画像を選択/) as HTMLInputElement;
+      const original = createLargeJpegFile("photo.jpg", size);
+      selectFiles(input, [original]);
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "圧縮する" })).toBeInTheDocument(),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "圧縮する" }));
+
+      expect(
+        await screen.findByRole("heading", { name: `${verdict}。画像1、photo.jpg` }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(`^${bytes} バイト （約`))).toBeInTheDocument();
+      expect(screen.getByText("1,000,000 バイト")).toBeInTheDocument();
+      expect(
+        screen.getByText("元の画像はすでに上限以下です。再圧縮していません。"),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "JPGをダウンロード" })).toHaveAttribute(
+        "download",
+        "photo-1mb.jpg",
+      );
+      expect(URL.createObjectURL).toHaveBeenLastCalledWith(original);
+      expect(jpegWebp.client.enqueue).not.toHaveBeenCalled();
+    },
+  );
+
+  it("1MB: 1,000,001バイトのJPEGを再利用せず、失敗時に保存を表示しない", async () => {
+    render(<FixedTargetCompressionWorkbench locale="ja" target={target1mb} />);
+    const input = screen.getByLabelText(/画像を選択/) as HTMLInputElement;
+    selectFiles(input, [createLargeJpegFile("too-large.jpg", 1_000_001)]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "圧縮する" })).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "圧縮する" }));
+    await waitFor(() => expect(jpegWebp.enqueuedIds).toHaveLength(1));
+    expect(jpegWebp.client.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ targetBytes: 1_000_000 }),
+      expect.anything(),
+    );
+    jpegWebp.resolve(jpegWebp.enqueuedIds[0], {
+      status: "unreachable",
+      encodeCount: 8,
+      resizeCount: 2,
+      elapsedMs: 300,
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("保存できる出力はありません。");
+    expect(screen.queryByRole("link", { name: /ダウンロード/ })).not.toBeInTheDocument();
+  });
+
+  it("1MB: 1,000,001バイトのPNG候補は1バイト超過・提出不可を示す", async () => {
+    render(<FixedTargetCompressionWorkbench locale="ja" target={target1mb} />);
+    const input = screen.getByLabelText(/画像を選択/) as HTMLInputElement;
+    selectFiles(input, [createFile(buildPngBytes(), "diagram.png", "image/png")]);
+    expect(await screen.findByText(/1MB以下を目指します/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("目標容量")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "圧縮する" }));
+    await waitFor(() => expect(png.enqueuedIds).toHaveLength(1));
+    expect(png.client.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ targetBytes: 1_000_000 }),
+      expect.anything(),
+    );
+
+    png.resolve(png.enqueuedIds[0], {
+      status: "unreachable",
+      encodeCount: 10,
+      bestCandidate: {
+        pngBuffer: new ArrayBuffer(1_000_001),
+        outputBytes: 1_000_001,
+        outputWidth: 500,
+        outputHeight: 400,
+        colorCount: 16,
+      },
+    });
+    expect(
+      await screen.findByRole("heading", { name: "容量上限を超えています。画像1、diagram.png" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^1,000,001 バイト （約/)).toBeInTheDocument();
+    expect(screen.getByText("1 バイト")).toBeInTheDocument();
+    expect(screen.getByText("PNG · 500 × 400 px")).toBeInTheDocument();
+    expect(screen.getByText(/そのまま提出しないでください/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "PNGをダウンロード" })).toHaveAttribute(
+      "download",
+      "diagram-minimized.png",
+    );
+  });
+
+  it("1MB: HEIC→JPG・PNG・WebP混在時も固定上限、FIFO、形式と結果名を維持する", async () => {
+    render(<FixedTargetCompressionWorkbench locale="ja" target={target1mb} />);
+    const input = screen.getByLabelText(/画像を選択/) as HTMLInputElement;
+    selectFiles(input, [
+      createHeicFile("portrait.heic"),
+      createFile(buildPngBytes(), "diagram.png", "image/png"),
+      createLargeWebpFile("cover.webp", 1_100_000),
+    ]);
+    await waitFor(() => expect(heic.enqueuedIds).toHaveLength(1));
+    heic.resolve(heic.enqueuedIds[0], {
+      status: "done",
+      jpegBuffer: new ArrayBuffer(1_050_000),
+      jpegType: "image/jpeg",
+      width: 600,
+      height: 800,
+    });
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "圧縮する" })).toHaveLength(3),
+    );
+    expect(screen.queryByLabelText("目標容量")).not.toBeInTheDocument();
+    await submitAllCompress();
+    await waitFor(() => expect(jpegWebp.enqueuedIds).toHaveLength(1));
+    expect(png.enqueuedIds).toHaveLength(0);
+    expect(jpegWebp.client.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targetBytes: 1_000_000 }),
+      expect.anything(),
+    );
+    jpegWebp.resolve(
+      jpegWebp.enqueuedIds[0],
+      doneJpegOutcome({
+        jpegBuffer: new ArrayBuffer(999_999),
+        width: 600,
+        height: 800,
+      }),
+    );
+
+    await waitFor(() => expect(png.enqueuedIds).toHaveLength(1));
+    expect(jpegWebp.enqueuedIds).toHaveLength(1);
+    expect(png.client.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targetBytes: 1_000_000 }),
+      expect.anything(),
+    );
+    const pngOriginal = buildPngBytes();
+    png.resolve(
+      png.enqueuedIds[0],
+      donePngOutcome({
+        pngBuffer: pngOriginal.buffer,
+        outputBytes: pngOriginal.byteLength,
+        originalBytes: pngOriginal.byteLength,
+        originalReturned: true,
+        colorCount: null,
+      }),
+    );
+
+    await waitFor(() => expect(jpegWebp.enqueuedIds).toHaveLength(2));
+    expect(jpegWebp.client.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targetBytes: 1_000_000 }),
+      expect.anything(),
+    );
+    jpegWebp.resolve(jpegWebp.enqueuedIds[1], {
+      status: "webp-done",
+      webpBuffer: new ArrayBuffer(1_000_000),
+      width: 500,
+      height: 500,
+      quality: 0.7,
+      encodeCount: 3,
+      resizeCount: 0,
+      elapsedMs: 100,
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "容量上限と同じです。画像3、cover.webp" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "容量上限を満たしています。画像1、portrait.heic" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "容量上限を満たしています。画像2、diagram.png" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "JPGをダウンロード" })).toHaveAttribute(
+      "download",
+      "portrait-1mb.jpg",
+    );
+    expect(screen.getByText("JPG · 600 × 800 px")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "PNGをダウンロード" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "WebPをダウンロード" })).toBeInTheDocument();
+  });
 });

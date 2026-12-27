@@ -82,6 +82,7 @@ const expectedPageDirs = [
   "ja/heic-to-jpg/index.html",
   "ja/compress-image/index.html",
   "ja/compress-image-to-500kb/index.html",
+  "ja/compress-image-to-1mb/index.html",
   "ja/remove-exif/index.html",
   "ja/png-to-webp/index.html",
   "ja/compress-png/index.html",
@@ -202,6 +203,7 @@ async function main() {
       "/ja/heic-to-jpg/",
       "/ja/compress-image/",
       "/ja/compress-image-to-500kb/",
+      "/ja/compress-image-to-1mb/",
       "/ja/remove-exif/",
       "/ja/png-to-webp/",
       "/ja/compress-png/",
@@ -235,6 +237,7 @@ async function main() {
       "/nonexistent-asset.js",
       "/ja/this-page-does-not-exist",
       "/ja/unknown-path",
+      "/compress-image-to-1mb/",
     ];
     for (const p of unknownPaths) {
       const res = await fetch(`http://localhost:${port}${p}`);

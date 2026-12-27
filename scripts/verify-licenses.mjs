@@ -42,6 +42,7 @@ const preactIslandPages = [
   "ja/heic-to-jpg/index.html",
   "ja/compress-image/index.html",
   "ja/compress-image-to-500kb/index.html",
+  "ja/compress-image-to-1mb/index.html",
   "ja/remove-exif/index.html",
   "ja/png-to-webp/index.html",
   "ja/compress-png/index.html",

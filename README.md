@@ -35,7 +35,7 @@ Site-wide:
 - English as the prefix-less default locale, Japanese under `/ja/`
 - A LanguageSwitcher built from static components — no JavaScript, cross-linking the same page in
   the other language
-- Per-locale canonical, reciprocal en/ja hreflang, and x-default (always the English page)
+- Per-locale canonical, hreflang for existing language versions, and x-default (English when available, otherwise the Japanese-only page)
 - Localized 404 pages (`/404` and `/ja/404`)
 - Open source license listings and the published HEIC source package (`/licenses/`, `/ja/licenses/`)
 - Privacy policy, terms, and contact pages (`/privacy/`, `/terms/`, `/contact/`, and under `/ja/`)

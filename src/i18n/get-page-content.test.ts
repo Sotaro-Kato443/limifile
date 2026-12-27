@@ -371,9 +371,15 @@ describe("compress-image / compress-image-to-500kb の popularSizesLinks(人気�
     expect(about.popularSizesLinks.map((l) => l.page)).not.toContain("compress-image-to-500kb");
   });
 
-  it("日本語版のcompress-image・compress-image-to-500kbはpopularSizesLinksが空(日本語版の固定容量ページが無いため)", () => {
-    expect(getToolPageAbout("ja", "compress-image").popularSizesLinks).toEqual([]);
-    expect(getToolPageAbout("ja", "compress-image-to-500kb").popularSizesLinks).toEqual([]);
+  it("日本語版の一般圧縮・500KBは『人気の容量』から日本語1MBのみに案内する", () => {
+    for (const source of ["compress-image", "compress-image-to-500kb"] as const) {
+      expect(getToolPageAbout("ja", source).popularSizesLinks.map((link) => link.page)).toEqual([
+        "compress-image-to-1mb",
+      ]);
+      expect(
+        getToolPageAbout("en", source).popularSizesLinks.map((link) => link.page),
+      ).not.toContain("compress-image-to-1mb");
+    }
   });
 
   it("popularSizesLinksを持たない既存ページ(heic-to-jpg等)は空配列を返す(en/ja両方)", () => {
@@ -416,4 +422,24 @@ describe("getToolPageAbout — 不正なlocale/key組み合わせは明示的に
       expect(() => getToolPageAbout("en", key)).not.toThrow();
     }
   });
+});
+
+it("日本語1MB固有のFAQ・提出条件・プライバシーを実装し、英訳へfallbackしない", () => {
+  const key = "compress-image-to-1mb";
+  const about = getToolPageAbout("ja", key);
+  const faq = about.faq.map((item) => item.answer).join(" ");
+  expect(about.faq).toHaveLength(5);
+  expect(faq).toContain("1,000,000バイト");
+  expect(faq).toContain("縦横比");
+  expect(faq).toContain("JPEG指定");
+  expect(about.privacyNote).toBe(
+    "選択した画像は端末上で処理され、LimiFileのサーバーにはアップロードされません。",
+  );
+  expect(about.relatedLinks.map((link) => link.page)).toEqual([
+    "compress-image",
+    "compress-png",
+    "compress-image-to-500kb",
+    "png-to-jpg",
+  ]);
+  expect(() => getToolPageAbout("en", key)).toThrow(/has no English content/);
 });

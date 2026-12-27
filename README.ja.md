@@ -29,7 +29,7 @@ The English README is at [README.md](README.md).
 
 - 英語(prefixなし既定言語)・日本語(`/ja/`)
 - 静的コンポーネントによるLanguageSwitcher(JavaScriptなし、同一ページの他言語版へ相互リンク)
-- locale別のcanonical・en/ja相互hreflang・x-default(常に英語版)
+- locale別のcanonical・実在する言語版のhreflang・x-default(英語版があれば英語版、日本語専用ページは自己参照)
 - locale別のlocalized 404ページ(英語root `/404`、日本語 `/ja/404`)
 - オープンソースライセンス一覧・HEIC source packageの公開(`/licenses/`・`/ja/licenses/`)
 - プライバシーポリシー・利用規約・お問い合わせページ(`/privacy/`・`/terms/`・`/contact/`と`/ja/`配下)

@@ -1,4 +1,4 @@
-import type { LocalizedToolPageKey } from "../../config/tool-page-config";
+import type { JapaneseToolPageKey } from "../../config/tool-page-config";
 import type { ToolContent } from "../schema";
 
 /**
@@ -8,7 +8,7 @@ import type { ToolContent } from "../schema";
  * 固定容量20/50/100/200KBページ(EnOnlyToolPageKey)は日本語版を作らない方針のため、
  * この型はLocalizedToolPageKey(ToolPageKeyから英語専用ページを除いたsubset)のみを要求する。
  */
-export const ja: Record<LocalizedToolPageKey, ToolContent> = {
+export const ja: Record<JapaneseToolPageKey, ToolContent> = {
   default: {
     heading: "画像処理をもっとシンプルに",
     description:
@@ -47,6 +47,16 @@ export const ja: Record<LocalizedToolPageKey, ToolContent> = {
     cardDescription: "JPEG・HEIC・WebP・PNG画像を圧縮し、500KB以下を目指します。",
     formats: "JPEG・HEIC・WebP・PNG",
     seoTitle: "画像を500KB以下に圧縮（提出・アップロード用） | LimiFile",
+  },
+  "compress-image-to-1mb": {
+    heading: "画像を1MB以下に圧縮",
+    description:
+      "JPEG・HEIC・WebP・PNG画像を1MB（1,000,000バイト）以下にすることを目指します。提出前に容量・形式・寸法を確認できます。",
+    navLabel: "1MB圧縮",
+    cardTitle: "1MB以下に圧縮",
+    cardDescription: "写真や画像を圧縮して1MB以下を目指し、提出前に結果を確認できます。",
+    formats: "JPEG・HEIC・WebP・PNG",
+    seoTitle: "画像を1MB以下に圧縮（写真・提出用） | LimiFile",
   },
   "remove-exif": {
     heading: "個人情報を含みうるメタデータを削除する",

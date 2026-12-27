@@ -1,4 +1,4 @@
-import type { LocalizedPageContent } from "../page-content-types";
+import type { JapanesePageContent } from "../page-content-types";
 
 const FEATURES_HEADING = "このツールでできること";
 const HOW_TO_HEADING = "使い方";
@@ -14,13 +14,10 @@ const POPULAR_SIZES_HEADING = "人気の容量";
  * 弱めたり強めたりせずに自然な日本語で表現する(PR A3: search-readiness content)。
  * 各段落・箇条書きはsrc/components/**・test/**から確認した実装事実のみを根拠にしている。
  *
- * 固定容量20/50/100/200KBページ(EnOnlyToolPageKey)は日本語版を
- * 作らない方針のため、この型はLocalizedPageContent(PageContentから英語専用ページのtools keyを
- * 除いたsubset)を使う。既存6ページのpopularSizesLinksは、日本語版が存在しない固定容量ページへは
- * リンクしようがないため全て空配列にする(popularSizesHeadingは型を満たすためだけの値で、
- * リンクが空の間は画面に表示されない)。
+ * 日本語で公開するルートだけを実装する。20/50/100/200KBなどの英語専用ページは含めない。
+ * 日本語の一般圧縮・500KBページからは、日本語専用1MBページに案内する。
  */
-export const ja: LocalizedPageContent = {
+export const ja: JapanesePageContent = {
   home: {
     cardsAriaLabel: "利用できるツール",
     intro: [
@@ -275,7 +272,7 @@ export const ja: LocalizedPageContent = {
         { page: "webp-to-jpg", label: "WebPをJPGに変換" },
       ],
       popularSizesHeading: POPULAR_SIZES_HEADING,
-      popularSizesLinks: [],
+      popularSizesLinks: [{ page: "compress-image-to-1mb", label: "画像を1MB以下に圧縮" }],
     },
     "compress-image-to-500kb": {
       intro: [
@@ -343,6 +340,76 @@ export const ja: LocalizedPageContent = {
         { page: "compress-image", label: "JPEG・HEIC・WebPで別の容量を指定" },
         { page: "compress-png", label: "PNGのまま別の容量を指定" },
         { page: "png-to-jpg", label: "提出先がJPG指定の場合：PNGをJPGに変換" },
+      ],
+      popularSizesHeading: POPULAR_SIZES_HEADING,
+      popularSizesLinks: [{ page: "compress-image-to-1mb", label: "画像を1MB以下に圧縮" }],
+    },
+    "compress-image-to-1mb": {
+      intro: [
+        {
+          type: "text",
+          text: "スマホの写真がフォームの1MB制限で送れないときに。画像を選び、「圧縮する」を押すと、設定を変えずに1,000,000バイト以下を目指せます。容量に加えて、提出先が求める形式・寸法も確認しましょう。",
+        },
+      ],
+      featuresHeading: FEATURES_HEADING,
+      features: [
+        "目標は1MB（1,000,000バイト）で固定。数値や単位の入力は不要です。",
+        "JPEG・WebP・PNGは元の形式を維持し、HEIC/HEIFは先にJPEGへ変換します。",
+        "形式が混在していても1件ずつ順番に処理し、結果の容量・形式・ピクセル寸法を画像ごとに確認できます。",
+      ],
+      howToHeading: HOW_TO_HEADING,
+      howToSteps: [
+        "提出したい画像を選び、「圧縮する」を押します。",
+        "結果が1MB以下か、出力形式と縦横の寸法が提出先の指定に合うかを確認します。",
+        "プレビューで向き・縦横比・文字や顔の見え方を確認してから結果を保存します。",
+      ],
+      limitationsHeading: LIMITATIONS_HEADING,
+      limitations: [
+        "このページの1MBは1,000,000バイトです。1MiB（1,048,576バイト）とは異なります。提出先の上限と「以下」か「未満」かを確認してください。",
+        "すべての画像が1MB以下になるとは限りません。容量を満たしても、提出先が指定した形式・寸法・縦横比には自動では合わせません。",
+        "圧縮により寸法が小さくなる場合があります。PNGでは色数削減により、透過のある部分やグラデーションの見た目が変わることがあります。",
+        "アニメーションWebPとアニメーションPNG（APNG）には対応していません。",
+        "有効なJPEG・WebP・PNGが初めから上限以下なら再エンコードしません。HEIC/HEIFは元の容量にかかわらず先にJPEGへ変換します。",
+      ],
+      technicalNote: [],
+      specsHeading: SPECS_HEADING,
+      specs: [],
+      privacyHeading: PRIVACY_HEADING,
+      privacyNote: "選択した画像は端末上で処理され、LimiFileのサーバーにはアップロードされません。",
+      faqHeading: FAQ_HEADING,
+      faq: [
+        {
+          question: "1MB以下と1MB未満は同じですか？",
+          answer:
+            "違います。1MBを1,000,000バイトとする場合、ぴったり1,000,000バイトは「以下」には入りますが、「未満」には入りません。厳密な上限は丸めた容量ではなく、実際のバイト数で確認してください。",
+        },
+        {
+          question: "iPhoneのHEIC写真はJPEGで保存できますか？",
+          answer:
+            "はい。HEIC/HEIFは先にJPEGへ変換し、その結果で1MB以下を目指します。JPEG指定のフォームでは、容量だけでなく出力がJPEGになっていることも確認してください。",
+        },
+        {
+          question: "小さいPNGなら、JPEG指定のフォームにそのまま提出できますか？",
+          answer:
+            "このページはPNGをPNGのまま扱います。サイズが上限内でもJPEG指定には合いません。先にJPEGに変換し、変換後の容量・寸法・背景の見え方を確認してください。",
+        },
+        {
+          question: "容量の条件を満たせば、縦長の写真の指定にも合いますか？",
+          answer:
+            "容量と縦横比は別の条件です。結果の幅と高さを見て、提出先が求める向き・縦横比・ピクセル寸法に合っているかを確認してください。",
+        },
+        {
+          question: "1MB以下にならなかったらどうすればいいですか？",
+          answer:
+            "上限を超えたPNG候補は、保存できても容量条件を満たしていません。上限を変えたり、そのまま提出したりせず、提出先が許容する寸法の範囲で小さい元画像を試してください。",
+        },
+      ],
+      relatedHeading: RELATED_HEADING,
+      relatedLinks: [
+        { page: "compress-image", label: "JPEG・HEIC・WebPで別の容量を指定" },
+        { page: "compress-png", label: "PNGのまま別の容量を指定" },
+        { page: "compress-image-to-500kb", label: "画像を500KB以下に圧縮" },
+        { page: "png-to-jpg", label: "JPEG指定の場合：PNGをJPGに変換" },
       ],
       popularSizesHeading: POPULAR_SIZES_HEADING,
       popularSizesLinks: [],
