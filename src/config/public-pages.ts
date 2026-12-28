@@ -8,7 +8,7 @@ import {
 import { ACTIVE_LOCALES, DEFAULT_LOCALE, type LocaleKey } from "../i18n/locales";
 
 /**
- * サイト全体で実在する公開ページ(locale非依存)のkey。ツールページ16件(トップ含む)+licenses+
+ * サイト全体で実在する公開ページ(locale非依存)のkey。ツールページ17件(トップ含む)+licenses+
  * 信頼ページ3件(privacy/terms/contact)。このファイルが「pathnameを持つ公開ページ」の唯一の
  * 一元管理場所であり、src/config/tool-page-config.tsの`ToolPageKey`はこの型からlicenses・
  * privacy・terms・contactを除いたsubsetとして定義する(循環importを避けるため、依存の向きは
@@ -31,12 +31,13 @@ export type PublicPageKey =
   | "webp-to-jpg"
   | "avif-to-jpg"
   | "signature-resizer"
+  | "resize-and-compress-image"
   | "licenses"
   | "privacy"
   | "terms"
   | "contact";
 
-/** 表示・生成順序を含む全20key(トップ→ツール15件→licenses→privacy→terms→contact) */
+/** 表示・生成順序を含む全21key(トップ→ツール16件→licenses→privacy→terms→contact) */
 export const PUBLIC_PAGE_KEYS: readonly PublicPageKey[] = [
   "default",
   "heic-to-jpg",
@@ -54,6 +55,7 @@ export const PUBLIC_PAGE_KEYS: readonly PublicPageKey[] = [
   "webp-to-jpg",
   "avif-to-jpg",
   "signature-resizer",
+  "resize-and-compress-image",
   "licenses",
   "privacy",
   "terms",
@@ -129,6 +131,7 @@ const PATHNAME_WITHOUT_LOCALE: Record<PublicPageKey, string> = {
   "webp-to-jpg": "/webp-to-jpg",
   "avif-to-jpg": "/avif-to-jpg",
   "signature-resizer": "/signature-resizer",
+  "resize-and-compress-image": "/resize-and-compress-image",
   licenses: "/licenses",
   privacy: "/privacy",
   terms: "/terms",

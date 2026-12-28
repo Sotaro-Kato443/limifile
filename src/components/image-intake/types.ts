@@ -72,7 +72,8 @@ export type IntakeItemStatus =
    * 失敗した場合。avif-decode-failedと同じく、原因(非対応コーデック/破損ファイル)を
    * 断定しないメッセージを表示する。
    */
-  | { kind: "raster-decode-failed" };
+  | { kind: "raster-decode-failed" }
+  | { kind: "raster-animated-png" };
 
 export interface IntakeItem {
   id: string;

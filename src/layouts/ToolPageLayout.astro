@@ -5,6 +5,7 @@ import SiteFooter from "../components/SiteFooter.astro";
 import LanguageSwitcher from "../components/LanguageSwitcher.astro";
 import BrandLogo from "../components/BrandLogo.astro";
 import UmamiAnalytics from "../components/UmamiAnalytics.astro";
+import { resolveCurrentToolId } from "../analytics/tool-events";
 import { BRAND_NAME } from "../config/brand";
 import { getToolDefinition } from "../config/tool-page-config";
 import type { ToolPageKey } from "../config/tool-page-config";
@@ -82,7 +83,7 @@ const homeHref = buildLocalizedPagePath(locale, "default");
   alternateUrls={alternateUrls}
   xDefaultUrl={xDefaultUrl}
 >
-  <UmamiAnalytics slot="head" />
+  {resolveCurrentToolId(Astro.url.pathname) === pageKey && <UmamiAnalytics slot="head" />}
   <header class="site-header">
     <div class="site-header__bar">
       <a class="site-header__brand" href={homeHref}><BrandLogo /></a>

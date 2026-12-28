@@ -24,6 +24,7 @@ export interface ImageDropZoneProps {
    * 引き続き必ずマジックバイト/ftypボックス(呼び出し側の解析処理)で行うこと。
    */
   accept?: string;
+  disabled?: boolean;
 }
 
 export function ImageDropZone({
@@ -31,6 +32,7 @@ export function ImageDropZone({
   messages,
   formatsHint = DEFAULT_FORMATS_HINT,
   accept = ACCEPTED_INPUT,
+  disabled = false,
 }: ImageDropZoneProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const inputId = useId();
@@ -38,12 +40,12 @@ export function ImageDropZone({
   const handleInputChange = useCallback(
     (event: TargetedEvent<HTMLInputElement>) => {
       const files = event.currentTarget.files;
-      if (files && files.length > 0) {
+      if (!disabled && files && files.length > 0) {
         onFiles(files);
       }
       event.currentTarget.value = "";
     },
-    [onFiles],
+    [onFiles, disabled],
   );
 
   const handleDrop = useCallback(
@@ -51,17 +53,20 @@ export function ImageDropZone({
       event.preventDefault();
       setIsDragOver(false);
       const files = event.dataTransfer?.files;
-      if (files && files.length > 0) {
+      if (!disabled && files && files.length > 0) {
         onFiles(files);
       }
     },
-    [onFiles],
+    [onFiles, disabled],
   );
 
-  const handleDragOver = useCallback((event: TargetedDragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setIsDragOver(true);
-  }, []);
+  const handleDragOver = useCallback(
+    (event: TargetedDragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      if (!disabled) setIsDragOver(true);
+    },
+    [disabled],
+  );
 
   const handleDragLeave = useCallback(() => {
     setIsDragOver(false);
@@ -103,6 +108,7 @@ export function ImageDropZone({
         class="image-drop-zone__input"
         type="file"
         multiple
+        disabled={disabled}
         accept={accept}
         onChange={handleInputChange}
       />

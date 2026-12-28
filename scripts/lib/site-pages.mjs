@@ -112,6 +112,13 @@ export const SITE_PAGES = [
     indexable: true,
     locales: ["en"],
   },
+  {
+    key: "resize-and-compress-image",
+    slug: "resize-and-compress-image",
+    isTool: true,
+    indexable: false,
+    locales: ["en", "ja"],
+  },
   { key: "licenses", slug: "licenses", isTool: false, indexable: false, locales: ["en", "ja"] },
   { key: "privacy", slug: "privacy", isTool: false, indexable: false, locales: ["en", "ja"] },
   { key: "terms", slug: "terms", isTool: false, indexable: false, locales: ["en", "ja"] },
@@ -125,7 +132,7 @@ export const TOOL_PAGES = SITE_PAGES.filter((page) => page.isTool);
 export const INDEXABLE_PAGES = SITE_PAGES.filter((page) => page.indexable);
 
 /** SITE_PAGES全体で、そのページが実在するlocale込みで数えたURLの総数(例: en/ja両方あるページは2として数える) */
-export const TOTAL_PAGE_URL_COUNT = 33;
+export const TOTAL_PAGE_URL_COUNT = 35;
 
 /** indexableなページだけで、locale込みで数えたURLの総数(sitemap.xmlの期待件数) */
 export const EXPECTED_PUBLICATION_URL_COUNT = 25;

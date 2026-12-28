@@ -281,3 +281,83 @@ describe("createTargetFitClient", () => {
     await expect(p1).resolves.toEqual({ status: "cancelled" });
   });
 });
+
+describe("opt-in Worker watchdog for exact-fit", () => {
+  it("times out, terminates the silent worker and advances FIFO; its late output is ignored", async () => {
+    vi.useFakeTimers();
+    try {
+      const w1 = new FakeWorker();
+      const w2 = new FakeWorker();
+      const client = createTargetFitClient(
+        vi.fn().mockReturnValueOnce(w1).mockReturnValueOnce(w2),
+        100,
+      );
+      const first = client.enqueue(makeTask("a"));
+      const second = client.enqueue(makeTask("b"));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await first).toEqual({ status: "timeout" });
+      expect(w1.terminated).toBe(true);
+      expect(w2.postMessageCalls).toHaveLength(1);
+      w1.emit(doneMessage(w2.postMessageCalls[0].id));
+      w2.emit(unreachableMessage(w2.postMessageCalls[0].id));
+      expect((await second).status).toBe("unreachable");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["onerror", "onmessageerror"] as const)(
+    "resolves %s and starts the next worker",
+    async (failure) => {
+      const w1 = Object.assign(new FakeWorker(), { onerror: null, onmessageerror: null });
+      const w2 = new FakeWorker();
+      const client = createTargetFitClient(
+        vi.fn().mockReturnValueOnce(w1).mockReturnValueOnce(w2),
+        500,
+      );
+      const first = client.enqueue(makeTask("a"));
+      const second = client.enqueue(makeTask("b"));
+      const handler = w1[failure] as unknown as () => void;
+      handler();
+      expect((await first).status).toBe("error");
+      expect(w1.terminated).toBe(true);
+      expect(w2.postMessageCalls).toHaveLength(1);
+      w2.emit(doneMessage(w2.postMessageCalls[0].id));
+      expect((await second).status).toBe("done");
+    },
+  );
+
+  it("does not deadlock when the constructor or postMessage throws", async () => {
+    const failing = new FakeWorker();
+    vi.spyOn(failing, "postMessage").mockImplementation(() => {
+      throw new Error("clone failed");
+    });
+    const working = new FakeWorker();
+    let createCount = 0;
+    const client = createTargetFitClient(() => {
+      if (++createCount === 1) throw new Error("creation failed");
+      return createCount === 2 ? failing : working;
+    }, 500);
+    expect((await client.enqueue(makeTask("a"))).status).toBe("error");
+    expect((await client.enqueue(makeTask("b"))).status).toBe("error");
+    expect(failing.terminated).toBe(true);
+    const healthy = client.enqueue(makeTask("c"));
+    working.emit(doneMessage(working.postMessageCalls[0].id));
+    expect((await healthy).status).toBe("done");
+  });
+});
+
+it("rejects earlier worker replies for a repeated item even when the worker is reused", async () => {
+  const worker = new FakeWorker();
+  const client = createTargetFitClient(() => worker, 2_000);
+  const first = client.enqueue(makeTask("same-item"));
+  const oldId = worker.postMessageCalls[0].id;
+  worker.emit(doneMessage(oldId));
+  expect((await first).status).toBe("done");
+  const second = client.enqueue(makeTask("same-item"));
+  const newId = worker.postMessageCalls[1].id;
+  expect(newId).not.toBe(oldId);
+  worker.emit(doneMessage(oldId));
+  worker.emit(unreachableMessage(newId));
+  expect((await second).status).toBe("unreachable");
+});

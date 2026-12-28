@@ -4,6 +4,7 @@ import { MAX_AVIF_INPUT_BYTES } from "./avif-conversion-types";
 import { hasAvisBrand, readAvifIspeCandidates } from "./avif-isobmff";
 import { DEFAULT_MAX_CONCURRENT_DECODES, createDecodeQueue } from "./decode-queue";
 import { DECODE_SAFETY_LIMITS, validateDeclaredDimensions } from "./decode-safety";
+import { fitDeadline } from "./fit-deadline";
 import { detectImageFormat, extractExtension, hasExtensionMismatch } from "./file-signature";
 import { parseFtypBox } from "./ftyp-detection";
 import { createHeicConversionClient, type HeicConversionClient } from "./heic-conversion-client";
@@ -139,6 +140,8 @@ export interface UseImageIntakeOptions {
    * ツール向けのopt-in拡張(avifPreflightと同じ位置づけをJPEG/PNG/WebPにも広げたもの)。
    */
   enableRasterPreDecodeSafety?: boolean;
+  /** Opt-in: reject APNG before decoding and measure orientation-aware bitmap pixels. */
+  staticOrientedRaster?: boolean;
   /**
    * HEICを選択直後に自動変換するImageWorkbench専用の計測opt-in。
    * 圧縮等の前処理としてHEIC→JPGを行う他Workbenchではfalseのままにし、
@@ -160,6 +163,7 @@ export interface UseImageIntakeOptions {
 export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeResult {
   const allowedFormats = options?.allowedFormats;
   const enableRasterPreDecodeSafety = options?.enableRasterPreDecodeSafety ?? false;
+  const staticOrientedRaster = options?.staticOrientedRaster ?? false;
   const trackHeicConversion = options?.trackHeicConversion ?? false;
   const [items, setItems] = useState<IntakeItem[]>([]);
   const urlManagerRef = useRef<ObjectUrlManager>();
@@ -193,7 +197,10 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
     async (placeholder: IntakeItem) => {
       let trackedHeicProcessingStarted = false;
       try {
-        const detectedFormat = await detectImageFormat(placeholder.file);
+        const detecting = detectImageFormat(placeholder.file);
+        const detectedFormat = staticOrientedRaster
+          ? await fitDeadline(detecting, 10_000)
+          : await detecting;
         const extensionMismatch = hasExtensionMismatch(detectedFormat, placeholder.file.name);
 
         if (!detectedFormat) {
@@ -366,9 +373,22 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
         ) {
           const rasterFormat: RasterPreDecodeFormat = detectedFormat;
           const preflight = await queueRef.current.enqueue(() =>
-            rasterPreDecodeSafetyPreflight(placeholder.file, placeholder.objectUrl, rasterFormat),
+            rasterPreDecodeSafetyPreflight(
+              placeholder.file,
+              placeholder.objectUrl,
+              rasterFormat,
+              staticOrientedRaster,
+            ),
           );
 
+          if (preflight.kind === "animated-png") {
+            updateItem(placeholder.id, {
+              detectedFormat,
+              extensionMismatch,
+              status: { kind: "raster-animated-png" },
+            });
+            return;
+          }
           if (preflight.kind === "too-large") {
             updateItem(placeholder.id, {
               detectedFormat,
@@ -422,7 +442,13 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
         });
       }
     },
-    [updateItem, allowedFormats, enableRasterPreDecodeSafety, trackHeicConversion],
+    [
+      updateItem,
+      allowedFormats,
+      enableRasterPreDecodeSafety,
+      staticOrientedRaster,
+      trackHeicConversion,
+    ],
   );
 
   const addFiles = useCallback(

@@ -287,3 +287,95 @@ describe("target-fit.worker self.onmessage", () => {
     });
   });
 });
+
+describe("opt-in exact-fit consent and output decode", () => {
+  const approval = { sourceWidth: 800, sourceHeight: 600, padding: true, upscaling: false };
+  const bitmap = vi.fn();
+  const draw = vi.fn();
+  const fill = vi.fn();
+  const encoded = vi.fn();
+
+  class StrictCanvas {
+    constructor(
+      public width: number,
+      public height: number,
+    ) {}
+    getContext() {
+      return { drawImage: draw, fillRect: fill, fillStyle: "" };
+    }
+    async convertToBlob(): Promise<Blob> {
+      encoded();
+      const bytes = new Uint8Array(80);
+      bytes.set(buildJpegBytes(this.width, this.height));
+      bytes.set([255, 217], 78);
+      return new Blob([bytes], { type: "image/jpeg" });
+    }
+  }
+
+  let post: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    post = vi.spyOn(self, "postMessage").mockImplementation(() => undefined);
+    [bitmap, draw, fill, encoded].forEach((mock) => mock.mockReset());
+    bitmap.mockImplementation(async (_blob, options) =>
+      options ? new StubBitmap(800, 600) : new StubBitmap(200, 100),
+    );
+    vi.stubGlobal("createImageBitmap", bitmap);
+    vi.stubGlobal("OffscreenCanvas", StrictCanvas);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    post.mockRestore();
+  });
+
+  it.each([
+    { ...approval, padding: false },
+    { ...approval, sourceWidth: 600, sourceHeight: 800 },
+    { ...approval, upscaling: true },
+  ])("blocks changes not approved for the measured source: %o", async (containApproval) => {
+    await sendMessage(baseRequest({ containApproval }));
+    expect(resultMessages(post)[0].status).toBe("approval-mismatch");
+    expect(draw).not.toHaveBeenCalled();
+    expect(encoded).not.toHaveBeenCalled();
+  });
+  it("preserves exact width/height, settles a verified output and paints a single white canvas", async () => {
+    await sendMessage(baseRequest({ containApproval: approval, maxBytes: 80 }));
+    expect(fill).toHaveBeenCalledExactlyOnceWith(0, 0, 200, 100);
+    expect(draw).toHaveBeenCalledExactlyOnceWith(expect.any(StubBitmap), 34, 0, 133, 100);
+    expect(bitmap).toHaveBeenCalledTimes(2);
+    expect(encoded).toHaveBeenCalledTimes(2);
+    expect(resultMessages(post)[0]).toMatchObject({
+      status: "done",
+      candidate: { width: 200, height: 100, bytes: 80 },
+    });
+  });
+  it("does not allow even a valid JPEG candidate to represent a different requested size", async () => {
+    bitmap.mockImplementation(async (_blob, options) =>
+      options ? new StubBitmap(800, 600) : new StubBitmap(199, 100),
+    );
+    await sendMessage(baseRequest({ containApproval: approval }));
+    expect(resultMessages(post)[0].status).toBe("unsupported-encoder");
+  });
+  it("does not offer an undecodable output even if the header and length agree", async () => {
+    bitmap.mockImplementation(async (_blob, options) => {
+      if (!options) throw new Error("cannot decode output");
+      return new StubBitmap(800, 600);
+    });
+    await sendMessage(baseRequest({ containApproval: approval, maxBytes: 1 }));
+    expect(resultMessages(post)[0].status).toBe("unsupported-encoder");
+  });
+  it("rejects a fractional-byte cap on the strict path before decoding", async () => {
+    await sendMessage(baseRequest({ containApproval: approval, maxBytes: 80.1 }));
+    expect(resultMessages(post)[0].status).toBe("invalid-request");
+    expect(bitmap).not.toHaveBeenCalled();
+  });
+  it("keeps strict target dimensions even if a viable cap cannot be found", async () => {
+    await sendMessage(baseRequest({ containApproval: approval, maxBytes: 79 }));
+    expect(resultMessages(post)[0]).toMatchObject({
+      status: "unreachable",
+      bestCandidate: { width: 200, height: 100, bytes: 80 },
+      encodeCount: 10,
+    });
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+});
