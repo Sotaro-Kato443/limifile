@@ -3,13 +3,13 @@
  * ツールページ群(トップ含む15 key。うち固定容量20/50/100/200KBの4 key・avif-to-jpg・signature-resizerの
  * 計6 keyは英語専用)の検索公開コンテンツ整備 + page-level indexable有効化を検証するスクリプト。
  *
- * 通常build(PUBLIC_ALLOW_INDEXING未設定)で、25 tool pages(9 key×en/ja + 6 key×en + 1 key×ja)の
+ * 通常build(PUBLIC_ALLOW_INDEXING未設定)で、27 tool pages(10 key×en/ja + 6 key×en + 1 key×ja)の
  * title/description一意性・h1・canonical/hreflang(実在するlocale数ぶん)/x-default・
  * SoftwareApplication JSON-LD・FAQPage等の未追加・FAQ/関連リンク/人気の容量リンクの
  * 静的表示・言語混在なし・禁止表現なしを検証したうえで、依然として全ページnoindexであることを確認する。
  *
  * さらにrelease-mode build(PUBLIC_ALLOW_INDEXING=true)を一時的に生成し、これら25ページの
- * noindexが外れる一方、licenses/privacy/terms/contact(8件)と404(2件)はnoindexのままであることを
+ * noindexが外れる一方、複合条件の試験用2ページ・licenses/privacy/terms/contact(8件)と404(2件)はnoindexのままであることを
  * 確認する。release-modeにおけるrobots.txt/sitemap.xmlの詳細な内容検証(URL一覧・順序・XML構造・
  * robots directive等)は scripts/verify-search-publication.mjs へ集約したため、ここでは両ファイルが
  * 存在することのみを確認する。検証後は通常build(noindex)を再生成して終了する
@@ -66,6 +66,9 @@ function withHtmlLang(entries) {
 }
 
 const toolPages = withHtmlLang(expandPages(SITE_PAGES.filter((page) => page.isTool)));
+const indexableToolPages = new Set(
+  SITE_PAGES.filter((page) => page.isTool && page.indexable).map((page) => page.key),
+);
 const infoPages = withHtmlLang(expandPages(SITE_PAGES.filter((page) => !page.isTool)));
 
 /** 既存英語リンクの範囲を保ち、日本語2ページの1MB導線だけを追加。 */
@@ -91,8 +94,8 @@ console.log("=== 通常build(PUBLIC_ALLOW_INDEXING未設定)を検証 ===");
 runBuild();
 
 check(
-  `${EXPECTED_PUBLICATION_URL_COUNT} tool pages(16 key、英語専用6・日本語専用1)が定義されている`,
-  toolPages.length === EXPECTED_PUBLICATION_URL_COUNT,
+  `${EXPECTED_PUBLICATION_URL_COUNT + 2} tool pages（索引候補25＋未索引2）が定義されている`,
+  toolPages.length === EXPECTED_PUBLICATION_URL_COUNT + 2,
   `実際: ${toolPages.length}`,
 );
 
@@ -318,8 +321,8 @@ for (const page of toolPages) {
     continue;
   }
   check(
-    `${page.url}: noindexが外れ、index可能になっている(release-mode)`,
-    !html.includes('content="noindex, nofollow"'),
+    `${page.url}: page-level設定どおりの索引状態（release-mode）`,
+    html.includes('content="noindex, nofollow"') === !indexableToolPages.has(page.key),
   );
 }
 

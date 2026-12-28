@@ -3,7 +3,7 @@
  * ビルド成果物(dist/)を対象に、PR A2-2(英語root + 日本語/ja/ルート移行)後のSEO基盤が
  * 想定通りであることを検証するスクリプト。
  *
- * 通常ページ33件(英語19・日本語14)について、
+ * 通常ページ35件(英語20・日本語15)について、
  * locale別<html lang>・自己参照canonical(末尾スラッシュ付き)・og:url/og:locale・
  * 実在するlocale分のhreflang・x-default(英語優先、日本語専用は自己参照)・noindex挙動・localized JSON-LDを検証する。
  * 404(英語root・日本語/ja/404)についてはcanonical/og:url/hreflang/x-defaultを一切出力しないこと、
@@ -292,8 +292,8 @@ check(
   !existsSync(path.join(distDir, "compress-image-to-1mb")),
 );
 
-// dist/配下のHTML総数が35件であることを確認する
-// (通常33 + 404×2。Search Console所有権確認用の静的asset
+// dist/配下のHTML総数が37件であることを確認する
+// (通常35 + 404×2。Search Console所有権確認用の静的asset
 // (googlea6d7326804b56d45.html)はAstroページではないため、この件数カウントの対象から明示的に除外する。)
 const SEARCH_CONSOLE_VERIFICATION_FILE = "googlea6d7326804b56d45.html";
 function listHtmlFiles(dir) {

@@ -34,7 +34,14 @@ declare global {
   }
 }
 
-const NON_TOOL_PAGE_KEYS = new Set<PublicPageKey>(["licenses", "privacy", "terms", "contact"]);
+// New, isolated experiment is not enrolled in analytics; existing tool_id vocabulary is unchanged.
+const NON_MEASURED_PAGE_KEYS = new Set<PublicPageKey>([
+  "licenses",
+  "privacy",
+  "terms",
+  "contact",
+  "resize-and-compress-image",
+]);
 
 const NORMALIZED_ERROR_CODES: Readonly<Record<string, ToolErrorCode>> = {
   "animated-png": "animated_image",
@@ -59,7 +66,7 @@ const NORMALIZED_ERROR_CODES: Readonly<Record<string, ToolErrorCode>> = {
 };
 
 function isToolPageKey(pageKey: PublicPageKey | null): pageKey is ToolPageKey {
-  return pageKey !== null && !NON_TOOL_PAGE_KEYS.has(pageKey);
+  return pageKey !== null && !NON_MEASURED_PAGE_KEYS.has(pageKey);
 }
 
 export function resolveCurrentToolId(pathname: string): ToolPageKey | null {

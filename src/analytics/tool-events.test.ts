@@ -72,3 +72,20 @@ it("日本語専用1MBは既存の固定tool_idだけを送り、存在しない
   trackToolEvent({ name: "download" });
   expect(track).toHaveBeenCalledTimes(1);
 });
+
+it.each(["/resize-and-compress-image/", "/ja/resize-and-compress-image/"])(
+  "does not add an analytics tool ID for the unindexed experiment: %s",
+  (path) => {
+    const track = vi.fn();
+    window.umami = { track };
+    try {
+      window.history.replaceState({}, "", path);
+      expect(resolveCurrentToolId(path)).toBeNull();
+      trackToolEvent({ name: "download" });
+      expect(track).not.toHaveBeenCalled();
+    } finally {
+      delete window.umami;
+      window.history.replaceState({}, "", "/");
+    }
+  },
+);

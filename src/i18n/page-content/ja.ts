@@ -767,5 +767,74 @@ export const ja: JapanesePageContent = {
       popularSizesHeading: POPULAR_SIZES_HEADING,
       popularSizesLinks: [],
     },
+    "resize-and-compress-image": {
+      intro: [
+        {
+          type: "text",
+          text: "提出フォームや納品指示に幅・高さと容量上限が両方あるときに。JPEGまたは静止PNGを指定寸法のJPGに調整し、保存する実ファイルが各条件を満たすか確認できます。",
+        },
+      ],
+      featuresHeading: FEATURES_HEADING,
+      features: [
+        "幅と高さをpxで、容量上限をKBまたはMBで設定できます。",
+        "切り抜きや引き伸ばしはせず、元画像全体を収めます。余白や拡大が必要な場合は処理前に確認します。",
+        "出力したJPGの幅、高さ、容量、形式を別々に実測して表示します。",
+      ],
+      howToHeading: HOW_TO_HEADING,
+      howToSteps: [
+        "提出先の案内で必要なピクセル寸法、容量上限、ファイル形式を確認します。",
+        "JPEGまたは静止PNGを選び、画像ごとに幅・高さ・容量を入力します。",
+        "余白や拡大の案内が表示されたら、提出条件と照らして許可するか判断します。",
+        "処理後に4項目の判定と見た目を確認します。容量超過候補は提出に使用しないでください。",
+      ],
+      limitationsHeading: LIMITATIONS_HEADING,
+      limitations: [
+        "入力は1枚50 MiBまでのJPEG・静止PNGです。HEIC・WebP・APNGはこのページでは扱えません。",
+        "幅・高さは各1〜8,000 pxかつ安全な総画素数の範囲内、容量上限は1〜50,000,000 Bです。切り抜き、容量下限、JPG以外の出力には対応していません。",
+        "指定寸法を固定してJPGの品質だけを探索します。厳しい上限には届かないことがあります。透明部分は白になります。",
+        "画像の内容、背景、加工可否など、提出先の他の要件も確認してください。判定は提出先での受理を保証するものではありません。",
+      ],
+      technicalNote: [],
+      specsHeading: SPECS_HEADING,
+      specs: [],
+      privacyHeading: PRIVACY_HEADING,
+      privacyNote: "選択した画像は端末上で処理され、LimiFileのサーバーにはアップロードされません。",
+      faqHeading: FAQ_HEADING,
+      faq: [
+        {
+          question: "「100 KB以下」と幅・高さの指定がある場合は？",
+          answer:
+            "両方のピクセル寸法と100 KBを入力します。このツールでは100 KB＝100,000 Bで、ちょうど100,000 Bも上限内です。提出先の「未満」や単位の指定が異なる場合は、適切なバイト上限に換算して設定してください。",
+        },
+        {
+          question: "縦長の写真を正方形にすると、上下が切れますか？",
+          answer:
+            "切り抜きません。縦横比を保って中央に配置し、空いた部分を白い余白にします。必要な余白は処理前に表示します。",
+        },
+        {
+          question: "透過PNGやアニメーションPNGは使えますか？",
+          answer:
+            "静止PNGは使えます。JPGでは透明部分が白に置き換わります。アニメーションPNG（APNG）は処理できません。",
+        },
+        {
+          question: "容量上限に収まらないときは？",
+          answer:
+            "設定した幅・高さは変えず、試した品質の範囲内で容量を抑えます。上限超過と表示された候補は確認用で、提出には使わないでください。",
+        },
+        {
+          question: "4項目に合格すれば、提出先でも受理されますか？",
+          answer:
+            "受理の保証はありません。被写体、背景、加工の許否などは判定しないため、提出先の案内も確認してください。",
+        },
+      ],
+      relatedHeading: RELATED_HEADING,
+      relatedLinks: [
+        { page: "compress-image", label: "寸法指定なしで容量を目指す" },
+        { page: "heic-to-jpg", label: "iPhoneのHEICを先にJPGに変換" },
+        { page: "compress-png", label: "PNGのまま圧縮する" },
+      ],
+      popularSizesHeading: POPULAR_SIZES_HEADING,
+      popularSizesLinks: [],
+    },
   },
 };

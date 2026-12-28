@@ -1191,5 +1191,75 @@ export const en: EnglishPageContent = {
       popularSizesHeading: POPULAR_SIZES_HEADING,
       popularSizesLinks: [],
     },
+    "resize-and-compress-image": {
+      intro: [
+        {
+          type: "text",
+          text: "When a form asks for both fixed pixel dimensions and a maximum file size, enter those requirements together. Adjust a JPEG or static PNG to JPG, then check the measured file before saving it.",
+        },
+      ],
+      featuresHeading: FEATURES_HEADING,
+      features: [
+        "Use exact dimensions, such as 600 × 800 px, together with a byte limit expressed in decimal KB or MB.",
+        "Keep the full image without stretching or cropping. White canvas margins and enlargements require your confirmation.",
+        "Check the output width, height, number of bytes and JPG format separately using the actual output.",
+      ],
+      howToHeading: HOW_TO_HEADING,
+      howToSteps: [
+        "Read the dimensions, maximum size and accepted format in your form or delivery instructions.",
+        "Choose a JPEG or static PNG. Fill in the width and height in pixels, the number, and KB or MB.",
+        "Review any white margins or enlargement, then allow those changes if your instructions permit them.",
+        "Process the image. Save a result for use only if all four conditions are met, then review its appearance.",
+      ],
+      limitationsHeading: LIMITATIONS_HEADING,
+      limitations: [
+        "Each input can be up to 50 MiB. JPEG and non-animated PNG are supported; HEIC, WebP, APNG and other formats are not.",
+        "Set 1–8,000 pixels per side within the safe pixel limit and a maximum of 1–50,000,000 bytes. This tool has no minimum size, cropping or non-JPG output mode.",
+        "The search changes JPEG quality, not the requested dimensions. Very tight limits may remain unmet. A labelled over-limit candidate is for review, not submission.",
+        "Check the full submission instructions yourself, including image content, background or whether editing is allowed. Passing these checks does not guarantee acceptance.",
+      ],
+      technicalNote: [],
+      specsHeading: SPECS_HEADING,
+      specs: [],
+      privacyHeading: PRIVACY_HEADING,
+      privacyNote:
+        "Selected images are processed on your device and are not uploaded to a LimiFile server.",
+      faqHeading: FAQ_HEADING,
+      faq: [
+        {
+          question: "What if my form says 100 KB and also lists a width and height?",
+          answer:
+            "Enter both pixel dimensions and 100 KB. This tool checks 100 KB as 100,000 bytes, including a file of exactly 100,000 bytes. If your form means a strictly smaller file or a different unit, choose the equivalent byte cap.",
+        },
+        {
+          question: "Will a portrait photo be cropped to a square?",
+          answer:
+            "No. The full image is centered inside the exact canvas. If its proportions differ, the unused space is white, after you approve the margins.",
+        },
+        {
+          question: "Can I use a transparent or animated PNG?",
+          answer:
+            "A static PNG can be used; white replaces transparency when it becomes JPG. Animated PNG is not accepted.",
+        },
+        {
+          question: "Why is the candidate still larger than my limit?",
+          answer:
+            "The tool searches a bounded range of JPG qualities at the exact dimensions you entered. If that isn't enough, it never changes the requested dimensions or marks the over-limit result as a pass.",
+        },
+        {
+          question: "Do all four passes mean a form will accept the image?",
+          answer:
+            "No. Confirm the saved image meets the form's other instructions, such as content, color and whether altered images are accepted.",
+        },
+      ],
+      relatedHeading: RELATED_HEADING,
+      relatedLinks: [
+        { page: "compress-image", label: "If dimensions are flexible, compress to a target size" },
+        { page: "heic-to-jpg", label: "Convert an iPhone HEIC photo to JPG first" },
+        { page: "signature-resizer", label: "Resize a signature" },
+      ],
+      popularSizesHeading: POPULAR_SIZES_HEADING,
+      popularSizesLinks: [],
+    },
   },
 };

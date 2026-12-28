@@ -1,3 +1,5 @@
+import { detectApng } from "./apng-detection";
+import { fitDeadline } from "./fit-deadline";
 import { DECODE_SAFETY_LIMITS, validateDeclaredDimensions } from "./decode-safety";
 import { readDeclaredDimensions } from "./image-header-dimensions";
 import { getImageDimensions } from "./image-dimensions";
@@ -22,6 +24,7 @@ export type RasterPreDecodeSafetyOutcome =
   | { kind: "too-large" }
   | { kind: "unsafe-dimensions" }
   | { kind: "decode-failed" }
+  | { kind: "animated-png" }
   | { kind: "ready"; dimensions: ImageDimensions };
 
 /**
@@ -43,12 +46,14 @@ export async function rasterPreDecodeSafetyPreflight(
   file: File,
   objectUrl: string,
   format: RasterPreDecodeFormat,
+  staticOrientedRaster = false,
 ): Promise<RasterPreDecodeSafetyOutcome> {
   if (file.size > MAX_RASTER_PRE_DECODE_INPUT_BYTES) {
     return { kind: "too-large" };
   }
 
-  const buffer = await file.arrayBuffer();
+  const reading = file.arrayBuffer();
+  const buffer = staticOrientedRaster ? await fitDeadline(reading, 10_000) : await reading;
   const bytes = new Uint8Array(buffer);
   const declared = readDeclaredDimensions(bytes, format);
   const safetyError = validateDeclaredDimensions(declared, DECODE_SAFETY_LIMITS);
@@ -57,6 +62,26 @@ export async function rasterPreDecodeSafetyPreflight(
   }
 
   try {
+    if (staticOrientedRaster) {
+      if (format === "png") {
+        const kind = detectApng(bytes);
+        if (kind === "animated") return { kind: "animated-png" };
+        if (kind !== "static") return { kind: "decode-failed" };
+      }
+      const bitmap = await fitDeadline(
+        createImageBitmap(
+          new Blob([buffer], { type: format === "jpeg" ? "image/jpeg" : "image/png" }),
+          { imageOrientation: "from-image" },
+        ),
+        15_000,
+        (late) => late.close(),
+      );
+      const dimensions = { width: bitmap.width, height: bitmap.height };
+      bitmap.close();
+      return validateDeclaredDimensions(dimensions, DECODE_SAFETY_LIMITS)
+        ? { kind: "unsafe-dimensions" }
+        : { kind: "ready", dimensions };
+    }
     const dimensions = await getImageDimensions(objectUrl);
     return { kind: "ready", dimensions };
   } catch {

@@ -25,6 +25,13 @@ export interface TargetFitRequest {
   maxBytes: number;
   fitMode: FitMode;
   background: RasterBackgroundColor;
+  /** Optional strict containment consent tied to the decoded source shown in the UI. */
+  containApproval?: {
+    sourceWidth: number;
+    sourceHeight: number;
+    padding: boolean;
+    upscaling: boolean;
+  };
 }
 
 /** target-fit.worker.tsが実際に生成した1候補(条件を満たしたかどうかは問わない) */
@@ -97,6 +104,7 @@ export type TargetFitOutcome =
   | { status: "unsupported-animation" }
   | { status: "unsafe-dimensions" }
   | { status: "invalid-request" }
+  | { status: "approval-mismatch" }
   | { status: "unsupported-encoder" }
   | { status: "timeout" }
   | { status: "error"; message: string };
