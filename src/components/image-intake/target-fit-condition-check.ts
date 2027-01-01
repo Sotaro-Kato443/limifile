@@ -1,10 +1,10 @@
+import { FIT_OUTPUT } from "./fit-output";
+import { fitCapacityMiss } from "./fit-capacity";
 import type {
-  TargetFitCandidate,
+  TargetFitEncodedCandidate,
   TargetFitConditionChecklist,
   TargetFitRequest,
 } from "./target-fit-types";
-
-const EXPECTED_MIME_TYPE = "image/jpeg";
 
 /**
  * candidateとrequestから、幅・高さ・容量・形式の4条件を独立に実測判定する純粋関数。
@@ -16,7 +16,7 @@ const EXPECTED_MIME_TYPE = "image/jpeg";
  * 判定ロジックの二重実装を避ける。
  */
 export function buildConditionChecklist(
-  candidate: TargetFitCandidate,
+  candidate: TargetFitEncodedCandidate,
   request: TargetFitRequest,
 ): TargetFitConditionChecklist {
   return {
@@ -31,12 +31,12 @@ export function buildConditionChecklist(
       target: request.targetHeight,
     },
     size: {
-      ok: candidate.bytes <= request.maxBytes,
+      ok: fitCapacityMiss(request, candidate.bytes) === null,
       actualBytes: candidate.bytes,
       maxBytes: request.maxBytes,
     },
     format: {
-      ok: candidate.mimeType === EXPECTED_MIME_TYPE,
+      ok: candidate.mimeType === FIT_OUTPUT[request.outputFormat ?? "jpeg"].mime,
       actual: candidate.mimeType,
     },
   };

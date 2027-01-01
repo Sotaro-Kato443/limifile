@@ -1195,27 +1195,27 @@ export const en: EnglishPageContent = {
       intro: [
         {
           type: "text",
-          text: "When a form asks for both fixed pixel dimensions and a maximum file size, enter those requirements together. Adjust a JPEG or static PNG to JPG, then check the measured file before saving it.",
+          text: "Set exact pixel dimensions or one or two maximum dimensions and a file-size limit or range. Choose JPG, PNG or WebP output and check the measured file before saving it.",
         },
       ],
       featuresHeading: FEATURES_HEADING,
       features: [
-        "Use exact dimensions, such as 600 × 800 px, together with a byte limit expressed in decimal KB or MB.",
-        "Keep the full image without stretching or cropping. White canvas margins and enlargements require your confirmation.",
-        "Check the output width, height, number of bytes and JPG format separately using the actual output.",
+        "Choose exact dimensions or maximum dimensions, and set limits in decimal KB or MB.",
+        "Keep the full image. In exact mode, white margins or enlargement require confirmation. In limit mode, the tool keeps proportions without enlarging or adding margins.",
+        "Check the actual output width, height, byte count and format against your conditions.",
       ],
       howToHeading: HOW_TO_HEADING,
       howToSteps: [
         "Read the dimensions, maximum size and accepted format in your form or delivery instructions.",
-        "Choose a JPEG or static PNG. Fill in the width and height in pixels, the number, and KB or MB.",
+        "Choose a JPEG, HEIC, static PNG or static WebP. For exact sizing enter both sides; for proportional sizing enter either or both limits. Set a maximum (at most or less than), optionally a minimum, and select the output format.",
         "Review any white margins or enlargement, then allow those changes if your instructions permit them.",
-        "Process the image. Save a result for use only if all four conditions are met, then review its appearance.",
+        "Process the image. Save a result for use only if all specified conditions are met, then review its appearance.",
       ],
       limitationsHeading: LIMITATIONS_HEADING,
       limitations: [
-        "Each input can be up to 50 MiB. JPEG and non-animated PNG are supported; HEIC, WebP, APNG and other formats are not.",
-        "Set 1–8,000 pixels per side within the safe pixel limit and a maximum of 1–50,000,000 bytes. This tool has no minimum size, cropping or non-JPG output mode.",
-        "The search changes JPEG quality, not the requested dimensions. Very tight limits may remain unmet. A labelled over-limit candidate is for review, not submission.",
+        "Each input can be up to 50 MiB. JPEG, HEIC, static PNG and static WebP are supported. Animated PNG and WebP are not.",
+        "Set 1–8,000 pixels per side within the safe pixel limit and file-size limits of 1–50,000,000 whole bytes. Cropping is not supported.",
+        "JPG and WebP try a finite set of quality settings at fixed dimensions. PNG uses a single lossless encode of the resized raster. A candidate outside the range is for review, not submission.",
         "Check the full submission instructions yourself, including image content, background or whether editing is allowed. Passing these checks does not guarantee acceptance.",
       ],
       technicalNote: [],
@@ -1229,7 +1229,7 @@ export const en: EnglishPageContent = {
         {
           question: "What if my form says 100 KB and also lists a width and height?",
           answer:
-            "Enter both pixel dimensions and 100 KB. This tool checks 100 KB as 100,000 bytes, including a file of exactly 100,000 bytes. If your form means a strictly smaller file or a different unit, choose the equivalent byte cap.",
+            "Enter both pixel dimensions and 100 KB. This tool checks 100 KB as 100,000 bytes, including a file of exactly 100,000 bytes. For a strictly smaller file, select “Less than”. Add a minimum if the form requires one.",
         },
         {
           question: "Will a portrait photo be cropped to a square?",
@@ -1237,17 +1237,17 @@ export const en: EnglishPageContent = {
             "No. The full image is centered inside the exact canvas. If its proportions differ, the unused space is white, after you approve the margins.",
         },
         {
-          question: "Can I use a transparent or animated PNG?",
+          question: "Can I use transparent PNG or WebP?",
           answer:
-            "A static PNG can be used; white replaces transparency when it becomes JPG. Animated PNG is not accepted.",
+            "Yes, static PNG and WebP are supported. JPG fills transparency with white. PNG and WebP retain transparency; approved margins remain white. Animated PNG and WebP are not accepted.",
         },
         {
-          question: "Why is the candidate still larger than my limit?",
+          question: "Why is the candidate outside my size range?",
           answer:
-            "The tool searches a bounded range of JPG qualities at the exact dimensions you entered. If that isn't enough, it never changes the requested dimensions or marks the over-limit result as a pass.",
+            "The output dimensions are fixed first. Not every range has a match among the tested encodes. No extra bytes are added and the tool never shrinks further to reach the range.",
         },
         {
-          question: "Do all four passes mean a form will accept the image?",
+          question: "Do all passes mean a form will accept the image?",
           answer:
             "No. Confirm the saved image meets the form's other instructions, such as content, color and whether altered images are accepted.",
         },

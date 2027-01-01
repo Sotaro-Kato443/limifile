@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./target-fit.worker";
+import { syntheticCandidate } from "../../../test/fixtures/fit-candidate";
+import { fitWebp } from "../../../test/fixtures/fit-webp";
+import { fixtureBytes } from "../../../test/fixtures/fit-images";
 import { DEFAULT_RASTER_BACKGROUND } from "./raster-convert-types";
 import { MAX_TARGET_FIT_INPUT_BYTES } from "./target-fit-types";
 import type {
@@ -377,5 +380,155 @@ describe("opt-in exact-fit consent and output decode", () => {
       encodeCount: 10,
     });
     expect(draw).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("STEP 5B WebP worker gate", () => {
+  const approval = { sourceWidth: 8, sourceHeight: 4, padding: false, upscaling: false };
+  const request = (kind: keyof typeof fitWebp) =>
+    baseRequest({
+      sourceFormat: "webp",
+      buffer: fixtureBytes(fitWebp[kind]).buffer,
+      containApproval: approval,
+      targetWidth: 8,
+      targetHeight: 4,
+    });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["animated", (r: TargetFitWorkerRequestMessage) => r, "unsupported-animation"],
+    [
+      "non-opt-in",
+      (r: TargetFitWorkerRequestMessage) => ({ ...r, containApproval: undefined }),
+      "invalid-request",
+    ],
+    [
+      "truncated",
+      (r: TargetFitWorkerRequestMessage) => ({ ...r, buffer: r.buffer.slice(0, -1) }),
+      "unsafe-dimensions",
+    ],
+    [
+      "oversized",
+      (r: TargetFitWorkerRequestMessage) => {
+        new Uint8Array(r.buffer)[26] = 0xff;
+        return r;
+      },
+      "unsafe-dimensions",
+    ],
+  ] as const)("rejects %s before decoding", async (reason, mutate, status) => {
+    const post = vi.spyOn(self, "postMessage").mockImplementation(() => undefined);
+    const decode = vi.fn();
+    vi.stubGlobal("createImageBitmap", decode);
+    await sendMessage(mutate(request(reason === "animated" ? "animated" : "transparent")));
+    expect(resultMessages(post)).toMatchObject([{ status }]);
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it("only decodes valid still WebP using its true source MIME", async () => {
+    const post = vi.spyOn(self, "postMessage").mockImplementation(() => undefined);
+    // Deliberate contradictory decoded dimensions to verify stop before allocation/render.
+    const bitmap = new StubBitmap(4, 8);
+    const decode = vi.fn(async () => bitmap);
+    vi.stubGlobal("createImageBitmap", decode);
+    await sendMessage(request("lossless"));
+    expect(decode).toHaveBeenCalledWith(expect.objectContaining({ type: "image/webp" }), {
+      imageOrientation: "from-image",
+    });
+    expect(resultMessages(post)).toMatchObject([{ status: "approval-mismatch" }]);
+    expect(bitmap.closed).toBe(true);
+  });
+});
+
+describe("STEP 5B bounded worker uses the agreed integer rectangle without padding", () => {
+  const message = baseRequest({
+    buffer: buildJpeg(9, 5),
+    sourceFormat: "jpeg",
+    targetWidth: 4,
+    targetHeight: 2,
+    dimensionLimits: { maxWidth: 4, maxHeight: null },
+    containApproval: { sourceWidth: 9, sourceHeight: 5, padding: false, upscaling: false },
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    { targetWidth: 3 },
+    { dimensionLimits: { maxWidth: null, maxHeight: null } },
+    { containApproval: undefined },
+    { dimensionLimits: { maxWidth: 8001, maxHeight: 2 } },
+    { containApproval: { sourceWidth: 9, sourceHeight: 5, padding: true, upscaling: false } },
+  ])("rejects forged dimension/approval constraints before decode %o", async (changes) => {
+    const post = vi.spyOn(self, "postMessage").mockImplementation(() => undefined);
+    const decode = vi.fn();
+    vi.stubGlobal("createImageBitmap", decode);
+    await sendMessage({ ...message, ...changes });
+    expect(resultMessages(post)).toMatchObject([{ status: "invalid-request" }]);
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it("require measured JPEG decode, preserve fixed dimensions, and paint white before drawing once", async () => {
+    const post = vi.spyOn(self, "postMessage").mockImplementation(() => undefined);
+    const source = new StubBitmap(9, 5);
+    const painted = vi.fn();
+    const drawn = vi.fn();
+    const renderer = { fillStyle: "", fillRect: painted, drawImage: drawn };
+    const decode = vi
+      .fn()
+      .mockResolvedValueOnce(source)
+      .mockResolvedValueOnce(new StubBitmap(4, 2));
+    vi.stubGlobal("createImageBitmap", decode);
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {}
+        getContext() {
+          return renderer;
+        }
+        async convertToBlob() {
+          expect([this.width, this.height]).toEqual([4, 2]);
+          const jpeg = syntheticCandidate(333, 4, 2);
+          return new Blob([jpeg.jpegBuffer], { type: jpeg.mimeType });
+        }
+      },
+    );
+    await sendMessage(message);
+    expect(resultMessages(post)).toMatchObject([
+      { status: "done", candidate: { width: 4, height: 2, bytes: 333, upscaled: false } },
+    ]);
+    expect(decode).toHaveBeenCalledTimes(2);
+    expect(renderer.fillStyle).toBe("rgb(255, 255, 255)");
+    expect(painted).toHaveBeenCalledExactlyOnceWith(0, 0, 4, 2);
+    expect(drawn).toHaveBeenCalledExactlyOnceWith(source, 0, 0, 4, 2);
+    expect(source.closed).toBe(true);
+  });
+
+  it("rejects the same JPEG header if the output decoder disagrees", async () => {
+    const post = vi.spyOn(self, "postMessage").mockImplementation(() => undefined);
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi
+        .fn()
+        .mockResolvedValueOnce(new StubBitmap(9, 5))
+        .mockResolvedValueOnce(new StubBitmap(4, 3)),
+    );
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class extends StubOffscreenCanvas {
+        async convertToBlob() {
+          return new Blob([syntheticCandidate(333, 4, 2).jpegBuffer], { type: "image/jpeg" });
+        }
+      },
+    );
+    await sendMessage(message);
+    expect(resultMessages(post)).toMatchObject([{ status: "unsupported-encoder" }]);
   });
 });

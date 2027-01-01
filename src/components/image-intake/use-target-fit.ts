@@ -6,7 +6,7 @@ import { buildConditionChecklist } from "./target-fit-condition-check";
 import { createTargetFitClient, type TargetFitClient } from "./target-fit-client";
 import { targetFitOutputFileName } from "./target-fit-output-filename";
 import type {
-  TargetFitCandidate,
+  TargetFitEncodedCandidate,
   TargetFitEligibility,
   TargetFitFailureReason,
   TargetFitJob,
@@ -31,11 +31,20 @@ function detectTargetFitSupport(): boolean {
 
 function sourceFor(
   item: IntakeItem,
-  allowedSourceFormats: readonly TargetFitSourceFormat[],
+  allowedSourceFormats: readonly (TargetFitSourceFormat | "heic")[],
 ): TargetFitSource | null {
-  if (item.status.kind !== "ready") return null;
   const format = item.detectedFormat;
-  if (format !== "jpeg" && format !== "png") return null;
+  if (
+    format === "heic" &&
+    allowedSourceFormats.includes(format) &&
+    item.status.kind === "heic-done"
+  ) {
+    const { blob, width, height } = item.status.result;
+    if (blob.type !== "image/jpeg") return null;
+    return { blob, width, height, format: "jpeg" };
+  }
+  if (item.status.kind !== "ready") return null;
+  if (format !== "jpeg" && format !== "png" && format !== "webp") return null;
   if (!allowedSourceFormats.includes(format)) return null;
   return {
     blob: item.file,
@@ -52,7 +61,7 @@ function sourceFor(
 export function eligibilityFor(
   item: IntakeItem,
   isSupported: boolean,
-  allowedSourceFormats: readonly TargetFitSourceFormat[],
+  allowedSourceFormats: readonly (TargetFitSourceFormat | "heic")[],
 ): TargetFitEligibility {
   if (!isSupported) return { kind: "unsupported-browser" };
 
@@ -90,8 +99,14 @@ function bumpVersion(versions: Record<string, number>, itemId: string): number {
   return next;
 }
 
+function legacyFitJpegBlob(candidate: TargetFitEncodedCandidate) {
+  if (!candidate.jpegBuffer || candidate.outputBuffer !== undefined)
+    throw new Error("Unexpected non-JPEG response");
+  return new Blob([candidate.jpegBuffer], { type: candidate.mimeType });
+}
+
 function buildResult(
-  candidate: TargetFitCandidate,
+  candidate: TargetFitEncodedCandidate,
   request: TargetFitRequest,
   source: TargetFitSource,
   outputFileName: string,
@@ -103,10 +118,10 @@ function buildResult(
   // Worker側(target-fit.worker.ts)がblob.typeとして実測確認した値をそのまま使う。
   // ここで"image/jpeg"を決め打ちすると、Workerが実際に検証した結果を無視して
   // 未検証のバイト列へ後からラベルを貼り直すことになってしまう(レビューで指摘)。
-  const jpegBlob = verified?.blob ?? new Blob([candidate.jpegBuffer], { type: candidate.mimeType });
+  const blob = verified?.blob ?? legacyFitJpegBlob(candidate);
   return {
     objectUrl,
-    blob: jpegBlob,
+    blob,
     outputFileName,
     request,
     checklist: verified?.checklist ?? buildConditionChecklist(candidate, request),
@@ -150,7 +165,7 @@ export interface UseTargetFitResult {
  */
 export function useTargetFit(
   errors: Record<TargetFitFailureReason, string>,
-  allowedSourceFormats: readonly TargetFitSourceFormat[],
+  allowedSourceFormats: readonly (TargetFitSourceFormat | "heic")[],
   strictOutput = false,
 ): UseTargetFitResult {
   const [jobs, setJobs] = useState<Record<string, TargetFitJob>>({});
@@ -196,11 +211,19 @@ export function useTargetFit(
       if (eligibility.kind !== "ready") return;
       const { source } = eligibility;
       if (strictOutput && !request.containApproval) return;
+      if (
+        !strictOutput &&
+        (request.dimensionLimits !== undefined ||
+          request.minBytes !== undefined ||
+          request.upperComparator !== undefined ||
+          request.outputFormat !== undefined)
+      )
+        return;
 
       const version = bumpVersion(requestVersionsRef.current, item.id);
       clientRef.current?.cancel(item.id);
 
-      const outputFileName = targetFitOutputFileName(item.file.name);
+      const outputFileName = targetFitOutputFileName(item.file.name, request.outputFormat);
       const urlManager = urlManagerRef.current!;
       urlManager.revoke(targetFitUrlId(item.id));
       urlManager.revoke(targetFitBestCandidateUrlId(item.id));
@@ -253,9 +276,15 @@ export function useTargetFit(
               targetWidth: request.targetWidth,
               targetHeight: request.targetHeight,
               maxBytes: request.maxBytes,
+              ...(request.outputFormat ? { outputFormat: request.outputFormat } : {}),
+              ...(request.minBytes !== undefined ? { minBytes: request.minBytes } : {}),
+              ...(request.upperComparator !== undefined
+                ? { upperComparator: request.upperComparator }
+                : {}),
               fitMode: request.fitMode,
               background: request.background,
               ...(request.containApproval ? { containApproval: request.containApproval } : {}),
+              ...(request.dimensionLimits ? { dimensionLimits: request.dimensionLimits } : {}),
             },
             {
               onStart: () => {
@@ -326,7 +355,7 @@ export function useTargetFit(
               : targetFitBestCandidateUrlId(item.id);
           const objectUrl = urlManagerRef.current!.create(
             urlId,
-            verified?.blob ?? new Blob([candidate.jpegBuffer], { type: candidate.mimeType }),
+            verified?.blob ?? legacyFitJpegBlob(candidate),
           );
           const result = buildResult(
             candidate,

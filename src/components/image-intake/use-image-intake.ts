@@ -118,6 +118,7 @@ export interface UseImageIntakeResult {
   addFiles: (files: FileList | File[]) => void;
   removeItem: (id: string) => void;
   clearAll: () => void;
+  cancelFitHeic: (id: string) => void;
 }
 
 export interface UseImageIntakeOptions {
@@ -171,6 +172,8 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
     urlManagerRef.current = createObjectUrlManager();
   }
   const queueRef = useRef(createDecodeQueue(DEFAULT_MAX_CONCURRENT_DECODES));
+  const fitHeicQueueRef = useRef(createDecodeQueue(1));
+  const liveFitIntakeRef = useRef(new Set<string>());
   const heicClientRef = useRef<HeicConversionClient>();
   if (!heicClientRef.current) {
     heicClientRef.current = createHeicConversionClient();
@@ -183,7 +186,9 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
   useEffect(() => {
     const urlManager = urlManagerRef.current;
     const heicClient = heicClientRef.current;
+    const liveFitIntake = liveFitIntakeRef.current;
     return () => {
+      liveFitIntake.clear();
       heicClient?.destroy();
       urlManager?.revokeAll();
     };
@@ -196,11 +201,14 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
   const analyze = useCallback(
     async (placeholder: IntakeItem) => {
       let trackedHeicProcessingStarted = false;
+      const liveFitIntake = liveFitIntakeRef.current;
+      const isLive = () => !staticOrientedRaster || liveFitIntake.has(placeholder.id);
       try {
         const detecting = detectImageFormat(placeholder.file);
         const detectedFormat = staticOrientedRaster
           ? await fitDeadline(detecting, 10_000)
           : await detecting;
+        if (!isLive()) return;
         const extensionMismatch = hasExtensionMismatch(detectedFormat, placeholder.file.name);
 
         if (!detectedFormat) {
@@ -259,11 +267,24 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
             trackedHeicProcessingStarted = true;
           }
 
-          const buffer = await placeholder.file.arrayBuffer();
-          const outcome = await heicClientRef.current!.enqueue(
-            { id: placeholder.id, buffer, quality: HEIC_JPEG_QUALITY },
-            { onStart: () => updateItem(placeholder.id, { status: { kind: "heic-converting" } }) },
-          );
+          const convert = async () => {
+            if (!isLive()) return { status: "cancelled" as const };
+            const reading = placeholder.file.arrayBuffer();
+            const buffer = staticOrientedRaster
+              ? await fitDeadline(reading, 10_000)
+              : await reading;
+            if (!isLive()) return { status: "cancelled" as const };
+            return heicClientRef.current!.enqueue(
+              { id: placeholder.id, buffer, quality: HEIC_JPEG_QUALITY },
+              {
+                onStart: () => updateItem(placeholder.id, { status: { kind: "heic-converting" } }),
+              },
+            );
+          };
+          const outcome = staticOrientedRaster
+            ? await fitHeicQueueRef.current.enqueue(convert)
+            : await convert();
+          if (!isLive()) return;
 
           if (outcome.status === "cancelled") {
             // 既に一覧から削除済み(removeItem/clearAll)のため状態更新は行わない
@@ -292,6 +313,31 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
           const urlManager = urlManagerRef.current;
           if (!urlManager) return;
           const jpegBlob = new Blob([outcome.jpegBuffer], { type: outcome.jpegType });
+          let dimensions = { width: outcome.width, height: outcome.height };
+          if (staticOrientedRaster) {
+            // The existing decoder's JPEG is an intermediate, never an eligible save.
+            // Verify JPEG bytes and measure actual orientation-aware pixels for consent.
+            const bytes = new Uint8Array(outcome.jpegBuffer);
+            if (jpegBlob.type !== "image/jpeg" || bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) {
+              updateItem(placeholder.id, {
+                status: { kind: "heic-error", message: "invalid intermediate" },
+              });
+              return;
+            }
+            const verified = await queueRef.current.enqueue(() =>
+              isLive()
+                ? rasterPreDecodeSafetyPreflight(jpegBlob, "", "jpeg", true)
+                : Promise.resolve({ kind: "decode-failed" as const }),
+            );
+            if (!isLive()) return;
+            if (verified.kind !== "ready") {
+              updateItem(placeholder.id, {
+                status: { kind: "heic-error", message: verified.kind },
+              });
+              return;
+            }
+            dimensions = verified.dimensions;
+          }
           const objectUrl = urlManager.create(heicJpegUrlId(placeholder.id), jpegBlob);
           updateItem(placeholder.id, {
             status: {
@@ -300,8 +346,7 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
                 objectUrl,
                 blob: jpegBlob,
                 jpegBytes: jpegBlob.size,
-                width: outcome.width,
-                height: outcome.height,
+                ...dimensions,
               },
             },
           });
@@ -381,6 +426,14 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
             ),
           );
 
+          if (preflight.kind === "animated-webp") {
+            updateItem(placeholder.id, {
+              detectedFormat,
+              extensionMismatch,
+              status: { kind: "raster-animated-webp" },
+            });
+            return;
+          }
           if (preflight.kind === "animated-png") {
             updateItem(placeholder.id, {
               detectedFormat,
@@ -431,6 +484,7 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
           status: { kind: "ready", dimensions },
         });
       } catch (error) {
+        if (!isLive()) return;
         if (trackedHeicProcessingStarted) {
           trackToolEvent({ name: "process_error", errorCode: "processing_failed" });
         }
@@ -440,6 +494,8 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
             message: error instanceof Error ? error.message : "解析に失敗しました",
           },
         });
+      } finally {
+        liveFitIntake.delete(placeholder.id);
       }
     },
     [
@@ -459,13 +515,27 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
       const placeholders = Array.from(files).map((file) => createPlaceholder(file, urlManager));
       if (placeholders.length === 0) return;
 
+      if (staticOrientedRaster) {
+        for (const { id } of placeholders) liveFitIntakeRef.current.add(id);
+      }
       setItems((prev) => [...prev, ...placeholders]);
       void Promise.allSettled(placeholders.map((placeholder) => analyze(placeholder)));
     },
-    [analyze],
+    [analyze, staticOrientedRaster],
+  );
+
+  const cancelFitHeic = useCallback(
+    (id: string) => {
+      if (!liveFitIntakeRef.current.delete(id)) return;
+      heicClientRef.current?.cancel(id);
+      urlManagerRef.current?.revoke(heicJpegUrlId(id));
+      updateItem(id, { status: { kind: "heic-cancelled" } });
+    },
+    [updateItem],
   );
 
   const removeItem = useCallback((id: string) => {
+    liveFitIntakeRef.current.delete(id);
     // 待機中なら除去、実行中ならWorkerごとterminateする(cancel()は両方をカバーする)
     heicClientRef.current?.cancel(id);
     urlManagerRef.current?.revoke(id);
@@ -474,10 +544,11 @@ export function useImageIntake(options?: UseImageIntakeOptions): UseImageIntakeR
   }, []);
 
   const clearAll = useCallback(() => {
+    liveFitIntakeRef.current.clear();
     heicClientRef.current?.cancelAll();
     urlManagerRef.current?.revokeAll();
     setItems([]);
   }, []);
 
-  return { items, addFiles, removeItem, clearAll };
+  return { items, addFiles, removeItem, clearAll, cancelFitHeic };
 }

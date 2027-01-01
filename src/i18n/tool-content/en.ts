@@ -161,11 +161,11 @@ export const en: Record<EnglishToolPageKey, ToolContent> = {
   "resize-and-compress-image": {
     heading: "Resize and compress an image",
     description:
-      "Set the exact pixel width and height and a maximum file size. Convert JPEG or PNG to JPG and check the actual output before submission.",
+      "Set exact or maximum dimensions and a file-size range. Choose JPG, PNG or WebP output and check the measured file before saving.",
     navLabel: "Resize and compress",
     cardTitle: "Match dimensions and file size",
-    cardDescription: "Check exact dimensions and maximum file size together.",
+    cardDescription: "Check dimensions, file-size limits and format together.",
     seoTitle: "Resize and Compress to Exact Pixels and File Size | LimiFile",
-    formats: "JPEG / PNG → JPG",
+    formats: "JPEG / HEIC / PNG / WebP → JPG / PNG / WebP",
   },
 };

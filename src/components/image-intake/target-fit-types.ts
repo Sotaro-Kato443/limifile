@@ -1,7 +1,9 @@
+import type { FitOutputFormat } from "./fit-output";
+import type { FitCapacityCondition } from "./fit-capacity";
 import type { RasterBackgroundColor } from "./raster-convert-types";
 
 /** target-fit.worker.tsが実際にデコードできる入力形式。将来拡張する場合はこことworker側の両方を広げる */
-export type TargetFitSourceFormat = "jpeg" | "png";
+export type TargetFitSourceFormat = "jpeg" | "png" | "webp";
 
 /**
  * 指定した幅×高さへ画像を合わせる汎用コア(target-fit-*.ts)の型定義。
@@ -11,20 +13,26 @@ export type TargetFitSourceFormat = "jpeg" | "png";
  * 設計方針(SignatureResizerWorkbench導入時にレビュー済み):
  * - 幅・高さは最初に確定し、以後変更しない(既存の圧縮系ツールのようにdimensionを
  *   自由変数としてbyte目標を満たす設計ではない。自由変数はJPEG qualityのみ)。
- * - 出力形式はv1ではJPEG固定。将来的な出力形式選択肢は、実際に必要になった時点で
- *   型を拡張する(TargetFitRequestに現時点でoutputFormatフィールドを持たせない)。
+ * - 既存の署名はJPEG固定。複合条件ページのみPNG/WebPに明示opt-inできる。
  */
 
 /** v1は"contain"(既定)と"stretch"のみ。"cover"(crop)は別途、crop UIと同時に設計する */
 export type FitMode = "contain" | "stretch";
 
-export interface TargetFitRequest {
+export interface FitDimensionLimits {
+  maxWidth: number | null;
+  maxHeight: number | null;
+}
+
+export interface TargetFitRequest extends FitCapacityCondition {
   targetWidth: number;
   targetHeight: number;
-  /** バイト単位。人工的な下限は設けない(呼び出し側フォームでpositive値のみ許容する) */
-  maxBytes: number;
   fitMode: FitMode;
   background: RasterBackgroundColor;
+  /** Omitted for JPG, including the unchanged signature path. */
+  outputFormat?: Exclude<FitOutputFormat, "jpeg">;
+  /** STEP 5B proportional bounds. Omitted for the existing exact-size and signature paths. */
+  dimensionLimits?: FitDimensionLimits;
   /** Optional strict containment consent tied to the decoded source shown in the UI. */
   containApproval?: {
     sourceWidth: number;
@@ -38,6 +46,7 @@ export interface TargetFitRequest {
 export interface TargetFitCandidate {
   /** JPEG固定。BlobではなくpostMessageで転送可能なArrayBuffer本体を持つ */
   jpegBuffer: ArrayBuffer;
+  outputBuffer?: never;
   width: number;
   height: number;
   quality: number;
@@ -54,6 +63,13 @@ export interface TargetFitCandidate {
  * その確保自体が先にメモリを圧迫しないための入口制限)。
  */
 export const MAX_TARGET_FIT_INPUT_BYTES = 50 * 1024 * 1024; // 50 MiB
+
+export type TargetFitEncodedCandidate =
+  | TargetFitCandidate
+  | (Omit<TargetFitCandidate, "jpegBuffer" | "outputBuffer"> & {
+      jpegBuffer?: never;
+      outputBuffer: ArrayBuffer;
+    });
 
 export interface TargetFitLimits {
   /**
@@ -94,10 +110,10 @@ export interface TargetFitConditionChecklist {
  * 関係と同じ設計 — Client側で改めて"cancelled"を加えた別の型として公開する)。
  */
 export type TargetFitOutcome =
-  | { status: "done"; candidate: TargetFitCandidate; encodeCount: number; elapsedMs: number }
+  | { status: "done"; candidate: TargetFitEncodedCandidate; encodeCount: number; elapsedMs: number }
   | {
       status: "unreachable";
-      bestCandidate: TargetFitCandidate;
+      bestCandidate: TargetFitEncodedCandidate;
       encodeCount: number;
       elapsedMs: number;
     }

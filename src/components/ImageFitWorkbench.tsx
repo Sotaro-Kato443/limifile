@@ -7,10 +7,10 @@ import { useTargetFit } from "./image-intake/use-target-fit";
 import { PrivacyNotice } from "./privacy-notice";
 import { getDictionary, type ImplementedLocaleKey } from "../i18n/get-dictionary";
 
-const FORMATS = ["jpeg", "png"] as const;
+const FORMATS = ["jpeg", "png", "heic", "webp"] as const;
 
 export function ImageFitWorkbench({ locale }: { locale: ImplementedLocaleKey }) {
-  const { items, addFiles, removeItem, clearAll } = useImageIntake({
+  const { items, addFiles, removeItem, clearAll, cancelFitHeic } = useImageIntake({
     allowedFormats: FORMATS,
     enableRasterPreDecodeSafety: true,
     staticOrientedRaster: true,
@@ -26,8 +26,8 @@ export function ImageFitWorkbench({ locale }: { locale: ImplementedLocaleKey }) 
       <ImageDropZone
         onFiles={addFiles}
         disabled={!hydrated || !fit.isSupported}
-        formatsHint="JPEG / PNG"
-        accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+        formatsHint="JPEG / PNG / HEIC / WebP"
+        accept="image/jpeg,image/png,image/heic,image/heif,image/webp,.jpg,.jpeg,.png,.heic,.heif,.webp"
         messages={ui.dropZone}
       />
       <p class="signature-resizer-workbench__note">{labels.formatNote}</p>
@@ -56,9 +56,19 @@ export function ImageFitWorkbench({ locale }: { locale: ImplementedLocaleKey }) 
             {items.map((item, index) => {
               const imageLabel = labels.imageName(index + 1, item.file.name);
               const status = item.status;
+              const eligibility = fit.eligibilityFor(item);
+              const heic = status.kind === "heic-done" ? status.result : undefined;
+              const thumbnail =
+                heic?.objectUrl ?? (status.kind === "ready" ? item.objectUrl : null);
+              const heicWorking =
+                status.kind === "heic-pending" || status.kind === "heic-converting";
               const errors = {
                 "unsupported-format": labels.formatMismatch,
                 "raster-animated-png": labels.animated,
+                "raster-animated-webp": labels.animatedWebp,
+                "heic-error": ui.intakeErrors.heicConvertFailed,
+                "heic-too-large": ui.intakeErrors.heicTooLarge,
+                "heic-unsupported-browser": ui.intakeErrors.heicUnsupportedBrowser,
                 "raster-too-large": ui.intakeErrors.rasterTooLarge,
                 "raster-unsafe-dimensions": ui.intakeErrors.rasterUnsafeDimensions,
                 "raster-decode-failed": ui.intakeErrors.rasterDecodeFailed,
@@ -68,21 +78,38 @@ export function ImageFitWorkbench({ locale }: { locale: ImplementedLocaleKey }) 
                 status.kind in errors ? errors[status.kind as keyof typeof errors] : null;
               return (
                 <li key={item.id} class="image-list-item fit-list-item">
-                  {status.kind === "ready" && (
-                    <img class="image-list-item__thumbnail" src={item.objectUrl} alt="" />
-                  )}
+                  {thumbnail && <img class="image-list-item__thumbnail" src={thumbnail} alt="" />}
                   <div class="image-list-item__details">
                     <p class="image-list-item__name">{imageLabel}</p>
                     {status.kind === "analyzing" && <p role="status">{ui.listItem.analyzing}</p>}
+                    {heicWorking && (
+                      <div>
+                        <p role="status">
+                          {status.kind === "heic-pending"
+                            ? ui.listItem.heicQueued
+                            : ui.listItem.heicConverting}
+                        </p>
+                        <button
+                          type="button"
+                          class="btn-secondary"
+                          onClick={() => cancelFitHeic(item.id)}
+                        >
+                          {ui.common.cancel}
+                        </button>
+                      </div>
+                    )}
+                    {status.kind === "heic-cancelled" && <p role="status">{ui.common.cancelled}</p>}
                     {error && (
                       <p role="alert" class="image-list-item__status--error">
                         {error}
                       </p>
                     )}
-                    {status.kind === "ready" && fit.eligibilityFor(item).kind === "ready" && (
+                    {eligibility.kind === "ready" && (
                       <ImageFitPanel
                         imageLabel={imageLabel}
-                        source={status.dimensions}
+                        source={eligibility.source}
+                        sourceFormat={heic ? "heic" : eligibility.source.format}
+                        intermediateBytes={heic?.jpegBytes}
                         originalBytes={item.file.size}
                         job={fit.jobs[item.id]}
                         labels={labels}

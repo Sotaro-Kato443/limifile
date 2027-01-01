@@ -1,17 +1,25 @@
-import { readDeclaredDimensions } from "./image-header-dimensions";
+import { isValidFitCapacity } from "./fit-capacity";
+import { computeBoundedFit } from "./fit-constraints";
+import { FIT_OUTPUT, readFitOutputDimensions } from "./fit-output";
 import { buildConditionChecklist } from "./target-fit-condition-check";
-import type { TargetFitCandidate, TargetFitRequest } from "./target-fit-types";
+import type { TargetFitEncodedCandidate, TargetFitRequest } from "./target-fit-types";
 
 /** Verify the transferred bytes before a result can acquire a display or download URL. */
 export function verifyFitCandidate(
-  candidate: TargetFitCandidate,
+  candidate: TargetFitEncodedCandidate,
   request: TargetFitRequest,
   classification: "done" | "unreachable",
 ) {
+  const format = request.outputFormat ?? "jpeg";
+  const buffer = format === "jpeg" ? candidate?.jpegBuffer : candidate?.outputBuffer;
+  const other = format === "jpeg" ? candidate?.outputBuffer : candidate?.jpegBuffer;
   if (
+    !FIT_OUTPUT[format] ||
+    !isValidFitCapacity(request) ||
     !candidate ||
-    !(candidate.jpegBuffer instanceof ArrayBuffer) ||
-    candidate.mimeType !== "image/jpeg" ||
+    !(buffer instanceof ArrayBuffer) ||
+    other !== undefined ||
+    candidate.mimeType !== FIT_OUTPUT[format].mime ||
     !Number.isFinite(candidate.quality) ||
     candidate.quality < 0 ||
     candidate.quality > 1 ||
@@ -19,17 +27,8 @@ export function verifyFitCandidate(
       candidate.upscaled !== request.containApproval.upscaling)
   )
     return null;
-  const bytes = new Uint8Array(candidate.jpegBuffer);
-  if (
-    bytes.length < 6 ||
-    bytes[0] !== 0xff ||
-    bytes[1] !== 0xd8 ||
-    bytes[2] !== 0xff ||
-    bytes.at(-2) !== 0xff ||
-    bytes.at(-1) !== 0xd9
-  )
-    return null;
-  const measured = readDeclaredDimensions(bytes, "jpeg");
+  const bytes = new Uint8Array(buffer);
+  const measured = readFitOutputDimensions(bytes, format);
   if (
     !measured ||
     measured.width !== candidate.width ||
@@ -37,7 +36,29 @@ export function verifyFitCandidate(
     candidate.bytes !== bytes.byteLength
   )
     return null;
-  const blob = new Blob([candidate.jpegBuffer], { type: candidate.mimeType });
+  if (request.dimensionLimits !== undefined) {
+    if (!request.dimensionLimits) return null;
+    const approval = request.containApproval;
+    const { maxWidth, maxHeight } = request.dimensionLimits;
+    const expected =
+      approval &&
+      computeBoundedFit(
+        { width: approval.sourceWidth, height: approval.sourceHeight },
+        request.dimensionLimits,
+      );
+    if (
+      !approval ||
+      approval.padding ||
+      approval.upscaling ||
+      !expected ||
+      measured.width !== expected.width ||
+      measured.height !== expected.height ||
+      (maxWidth !== null && measured.width > maxWidth) ||
+      (maxHeight !== null && measured.height > maxHeight)
+    )
+      return null;
+  }
+  const blob = new Blob([buffer], { type: candidate.mimeType });
   const checklist = buildConditionChecklist(
     {
       ...candidate,

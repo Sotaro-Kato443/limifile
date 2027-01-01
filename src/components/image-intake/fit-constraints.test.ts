@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeBoundedFit,
   parseFitCap,
   parseFitInput,
   sameFitConditions,
@@ -122,5 +123,133 @@ describe("post-message guard using transferred bytes", () => {
   ];
   it.each(badCases)("rejects %s", (_label, candidate, requested, status) => {
     expect(verifyFitCandidate(candidate, requested, status)).toBeNull();
+  });
+});
+
+describe("STEP 5B bounded output", () => {
+  it.each([
+    [800, 400, 301, null, 301, 150],
+    [400, 800, null, 301, 150, 301],
+    [800, 400, 300, 80, 160, 80],
+    [800, 800, 101, 99, 99, 99],
+    [200, 100, 8000, 8000, 200, 100],
+    [1, 1, 1, null, 1, 1],
+    [8000, 8000, null, 8000, 8000, 8000],
+    [5, 3, 3, null, 3, 1],
+  ] as const)("fits %d×%d within %s×%s → %d×%d", (width, height, maxWidth, maxHeight, w, h) => {
+    expect(computeBoundedFit({ width, height }, { maxWidth, maxHeight })).toEqual({
+      width: w,
+      height: h,
+    });
+  });
+
+  it.each([
+    [800, 400, null, null],
+    [800, 400, 0, 100],
+    [800, 400, NaN, 100],
+    [800, 400, Infinity, null],
+    [800, 400, 1.1, null],
+    [800, 400, null, 8001],
+    [16384, 1, 1, null],
+    [16384, 100, null, 100],
+    [16384, 16384, 1, 1],
+    [0, 1, 1, null],
+  ] as const)(
+    "refuses invalid or impossible %d×%d with %s×%s",
+    (width, height, maxWidth, maxHeight) => {
+      expect(computeBoundedFit({ width, height }, { maxWidth, maxHeight })).toBeNull();
+    },
+  );
+
+  const source = { width: 200, height: 100 };
+  const bounded = { mode: "bounds", width: "200", height: "", cap: "0.001", unit: "KB" } as const;
+
+  it("parses one or both bounds, retaining exact integer bytes", () => {
+    const parsed = parseFitInput(bounded, source);
+    expect(parsed).toMatchObject({
+      ok: true,
+      request: {
+        targetWidth: 200,
+        targetHeight: 100,
+        maxBytes: 1,
+        dimensionLimits: { maxWidth: 200, maxHeight: null },
+      },
+    });
+    const one = parseFitInput({ ...bounded, width: "", height: "50" }, source);
+    expect(one).toMatchObject({
+      ok: true,
+      request: {
+        targetWidth: 100,
+        targetHeight: 50,
+        dimensionLimits: { maxWidth: null, maxHeight: 50 },
+      },
+    });
+  });
+
+  it("distinguishes missing, invalid, bound geometry and noninteger bytes", () => {
+    expect(parseFitInput({ ...bounded, width: "" }, source)).toEqual({
+      ok: false,
+      error: "bounds",
+    });
+    expect(parseFitInput({ ...bounded, height: "0" }, source)).toEqual({
+      ok: false,
+      error: "height",
+    });
+    expect(parseFitInput({ ...bounded, width: "1" }, { width: 800, height: 1 })).toEqual({
+      ok: false,
+      error: "proportion",
+    });
+    expect(parseFitInput({ ...bounded, cap: "0.0001" }, source)).toEqual({
+      ok: false,
+      error: "cap",
+    });
+  });
+
+  it("includes the original limits and mode in condition identity, not only output dimensions", () => {
+    const a = parseFitInput({ ...bounded, cap: "100" }, source);
+    const b = parseFitInput({ ...bounded, cap: "0.1", unit: "MB" }, source);
+    const relaxed = parseFitInput({ ...bounded, width: "201", cap: "100" }, source);
+    if (!a.ok || !b.ok || !relaxed.ok) throw new Error("fixture invalid");
+    expect(sameFitConditions(a.request, b.request)).toBe(true);
+    expect(sameFitConditions(a.request, relaxed.request)).toBe(false);
+    expect(sameFitConditions(a.request, request)).toBe(false);
+  });
+
+  it("requires measured output to match the calculated dimensions even if otherwise under the limits", () => {
+    const limits = { maxWidth: 100, maxHeight: null };
+    const approval = { sourceWidth: 200, sourceHeight: 100, padding: false, upscaling: false };
+    const resize = {
+      ...request,
+      targetWidth: 100,
+      targetHeight: 50,
+      dimensionLimits: limits,
+      containApproval: approval,
+    };
+    expect(verifyFitCandidate(syntheticCandidate(100_000, 100, 50), resize, "done")).not.toBeNull();
+    expect(
+      verifyFitCandidate(syntheticCandidate(100_001, 100, 50), resize, "unreachable"),
+    ).not.toBeNull();
+    expect(verifyFitCandidate(syntheticCandidate(100_000, 99, 49), resize, "done")).toBeNull();
+    expect(
+      verifyFitCandidate(
+        syntheticCandidate(100_000, 100, 50),
+        { ...resize, targetWidth: 99 },
+        "done",
+      ),
+    ).toBeNull();
+    expect(
+      verifyFitCandidate(
+        syntheticCandidate(100_000, 100, 50),
+        { ...resize, dimensionLimits: { ...limits, maxWidth: 99 } },
+        "done",
+      ),
+    ).toBeNull();
+    expect(
+      verifyFitCandidate(
+        syntheticCandidate(100_000, 100, 50),
+        { ...resize, containApproval: undefined },
+        "done",
+      ),
+    ).toBeNull();
   });
 });

@@ -1,5 +1,8 @@
 /// <reference lib="webworker" />
-// 指定した幅×高さへ厳密に合わせ、JPEG容量上限を満たすよう変換する汎用Worker。
+// 固定寸法で画像を調整する汎用Worker。旧署名はJPEGと上限のみ。
+// 複合条件フォームは同意済みリクエストに限り容量範囲とPNG/WebPを追加する。
+// PNGは1回の固定寸法エンコード。JPG/WebPの範囲探索は最大試行数を維持する。
+// 以下のJPEG上限向けコメントは既存の探索と署名互換性について。
 // "signature"等の用途固有概念は一切含まない(target-fit-types.ts参照)。
 //
 // 既存の圧縮系Worker(image-compress.worker.ts等)と異なり、寸法を自由変数として使わない。
@@ -42,8 +45,22 @@
 // 既存のunsupported-encoderへ倒す。一致する場合のみ実測bytes<=maxBytesでdone/unreachableを
 // 分ける。
 
-import { fitAdjustments, MAX_FIT_EDGE, MAX_FIT_OUTPUT_BYTES } from "./fit-constraints";
+import {
+  computeBoundedFit,
+  fitAdjustments,
+  MAX_FIT_EDGE,
+  MAX_FIT_OUTPUT_BYTES,
+} from "./fit-constraints";
+import {
+  effectiveFitMax,
+  fitCapacityMiss,
+  isValidFitCapacity,
+  rangeFitProbes,
+  type FitCapacityCondition,
+} from "./fit-capacity";
+import { FIT_OUTPUT, readFitOutputDimensions, type FitOutputFormat } from "./fit-output";
 import { fitDeadline } from "./fit-deadline";
+import { detectStaticFitWebp } from "./fit-static-webp";
 import { detectApng } from "./apng-detection";
 import {
   DECODE_SAFETY_LIMITS,
@@ -56,7 +73,7 @@ import { computeTargetFitLayout } from "./target-fit-geometry";
 import {
   DEFAULT_TARGET_FIT_LIMITS,
   MAX_TARGET_FIT_INPUT_BYTES,
-  type TargetFitCandidate,
+  type TargetFitEncodedCandidate,
   type TargetFitLimits,
   type TargetFitOutcome,
   type TargetFitRequest,
@@ -78,7 +95,7 @@ export type TargetFitWorkerResultMessage =
       id: string;
       type: "result";
       status: "done";
-      candidate: TargetFitCandidate;
+      candidate: TargetFitEncodedCandidate;
       encodeCount: number;
       elapsedMs: number;
     }
@@ -86,7 +103,7 @@ export type TargetFitWorkerResultMessage =
       id: string;
       type: "result";
       status: "unreachable";
-      bestCandidate: TargetFitCandidate;
+      bestCandidate: TargetFitEncodedCandidate;
       encodeCount: number;
       elapsedMs: number;
     }
@@ -97,10 +114,10 @@ export type TargetFitWorkerResultMessage =
   | { id: string; type: "result"; status: "timeout" }
   | { id: string; type: "result"; status: "error"; message: string };
 
-const JPEG_MIME_TYPE = "image/jpeg";
 const SOURCE_MIME_TYPE: Record<TargetFitSourceFormat, string> = {
   jpeg: "image/jpeg",
   png: "image/png",
+  webp: "image/webp",
 };
 
 class TimeoutError extends Error {
@@ -118,7 +135,7 @@ class TimeoutError extends Error {
  */
 class UnsupportedEncoderError extends Error {
   constructor() {
-    super("convertToBlobがimage/jpeg以外を返しました");
+    super("The encoder did not return the requested media type");
     this.name = "UnsupportedEncoderError";
   }
 }
@@ -162,7 +179,11 @@ function validateRequest(
   if (data.buffer.byteLength <= 0 || data.buffer.byteLength > MAX_TARGET_FIT_INPUT_BYTES) {
     return "invalid buffer size";
   }
-  if (data.sourceFormat !== "jpeg" && data.sourceFormat !== "png") {
+  if (
+    data.sourceFormat !== "jpeg" &&
+    data.sourceFormat !== "png" &&
+    !(data.sourceFormat === "webp" && data.containApproval)
+  ) {
     return `invalid sourceFormat: ${String(data.sourceFormat)}`;
   }
   const dimensionsError = validateDeclaredDimensions(
@@ -176,6 +197,18 @@ function validateRequest(
   }
   if (!isValidRasterBackground(data.background)) return "invalid background";
   const approval = data.containApproval;
+  if (
+    data.outputFormat !== undefined &&
+    (!approval || (data.outputFormat !== "png" && data.outputFormat !== "webp"))
+  ) {
+    return "invalid output format";
+  }
+  if (
+    (data.minBytes !== undefined || data.upperComparator !== undefined) &&
+    (!approval || !isValidFitCapacity(data))
+  ) {
+    return "invalid capacity range";
+  }
   if (
     approval !== undefined &&
     (!approval ||
@@ -195,6 +228,15 @@ function validateRequest(
       ))
   )
     return "invalid containment approval";
+  if (data.dimensionLimits !== undefined) {
+    if (!approval || approval.padding || approval.upscaling) return "invalid bounds approval";
+    const expected = computeBoundedFit(
+      { width: approval.sourceWidth, height: approval.sourceHeight },
+      data.dimensionLimits,
+    );
+    if (!expected || expected.width !== data.targetWidth || expected.height !== data.targetHeight)
+      return "inconsistent proportional output";
+  }
   return null;
 }
 
@@ -241,7 +283,10 @@ export async function targetFitBufferToJpeg(
   limits: TargetFitLimits = DEFAULT_TARGET_FIT_LIMITS,
 ): Promise<TargetFitComputeOutcome> {
   const startTime = Date.now();
-  const { targetWidth, targetHeight, maxBytes, fitMode, background } = request;
+  const { targetWidth, targetHeight, fitMode, background } = request;
+  const maxBytes = effectiveFitMax(request);
+  const format = request.outputFormat ?? "jpeg";
+  const mime = FIT_OUTPUT[format].mime;
 
   let bitmap: ImageBitmap;
   try {
@@ -270,11 +315,23 @@ export async function targetFitBufferToJpeg(
     return { status: "unsafe-dimensions" };
   }
 
+  if (request.dimensionLimits && !request.containApproval) {
+    bitmap.close();
+    return { status: "approval-mismatch" };
+  }
+
   if (request.containApproval) {
     const approval = request.containApproval;
     const actual = { width: bitmap.width, height: bitmap.height };
     const adjustments = fitAdjustments(actual, request);
+    const bounded = request.dimensionLimits && computeBoundedFit(actual, request.dimensionLimits);
     if (
+      (request.dimensionLimits &&
+        (!bounded ||
+          bounded.width !== targetWidth ||
+          bounded.height !== targetHeight ||
+          approval.padding ||
+          approval.upscaling)) ||
       approval.sourceWidth !== actual.width ||
       approval.sourceHeight !== actual.height ||
       approval.padding !== adjustments.padding ||
@@ -286,13 +343,11 @@ export async function targetFitBufferToJpeg(
     }
   }
 
-  const layout = computeTargetFitLayout(
-    fitMode,
-    bitmap.width,
-    bitmap.height,
-    targetWidth,
-    targetHeight,
-  );
+  // Bounded dimensions were computed from the original ratio and checked above.
+  // Fill that exact integer raster; a second contain adjustment would add unwanted margins.
+  const layout = request.dimensionLimits
+    ? { dx: 0, dy: 0, drawWidth: targetWidth, drawHeight: targetHeight, upscaled: false }
+    : computeTargetFitLayout(fitMode, bitmap.width, bitmap.height, targetWidth, targetHeight);
 
   let canvas: OffscreenCanvas;
   let ctx: OffscreenCanvasRenderingContext2D;
@@ -304,7 +359,19 @@ export async function targetFitBufferToJpeg(
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.fillStyle = `rgb(${background.r}, ${background.g}, ${background.b})`;
-    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    if (format === "jpeg") {
+      ctx.fillRect(0, 0, targetWidth, targetHeight);
+    } else if (request.containApproval?.padding) {
+      // Same approved white margins, but do not paint under the source rectangle:
+      // canvas alpha inside the source remains intact for PNG and WebP.
+      const { dx, dy, drawWidth, drawHeight } = layout;
+      if (dy > 0) ctx.fillRect(0, 0, targetWidth, dy);
+      const bottom = dy + drawHeight;
+      if (bottom < targetHeight) ctx.fillRect(0, bottom, targetWidth, targetHeight - bottom);
+      if (dx > 0) ctx.fillRect(0, dy, dx, drawHeight);
+      const right = dx + drawWidth;
+      if (right < targetWidth) ctx.fillRect(right, dy, targetWidth - right, drawHeight);
+    }
     ctx.drawImage(bitmap, layout.dx, layout.dy, layout.drawWidth, layout.drawHeight);
   } catch (error) {
     bitmap.close();
@@ -317,27 +384,65 @@ export async function targetFitBufferToJpeg(
   let smallestSeen: EncodeAttempt | null = null;
 
   const budgetExhausted = () => Date.now() - startTime > limits.timeBudgetMs;
+  const distance = (bytes: number) => fitCapacityMiss(request, bytes)?.bytes ?? 0;
 
   const encodeAt = async (quality: number): Promise<Blob> => {
+    const remaining =
+      request.minBytes === undefined && request.outputFormat === undefined
+        ? limits.timeBudgetMs
+        : limits.timeBudgetMs - (Date.now() - startTime);
+    if (remaining <= 0) throw new TimeoutError();
     encodeCount++;
     const blob = await withTimeout(
-      canvas.convertToBlob({ type: JPEG_MIME_TYPE, quality }),
-      limits.timeBudgetMs,
+      canvas.convertToBlob(format === "png" ? { type: mime } : { type: mime, quality }),
+      remaining,
     );
     // blob.typeがimage/jpeg以外であれば、このprobeのbytesを容量探索へ一切使わせないよう
     // ここで即座に投げる(floor/qualityHi/二分探索のどのprobeでも同様)。
-    if (blob.type !== JPEG_MIME_TYPE) {
+    if (blob.type !== mime) {
       throw new UnsupportedEncoderError();
     }
     const attempt: EncodeAttempt = { quality, bytes: blob.size, blob };
-    if (!smallestSeen || attempt.bytes < smallestSeen.bytes) smallestSeen = attempt;
-    if (attempt.bytes <= maxBytes && (!bestFit || attempt.quality > bestFit.quality)) {
+    if (
+      !smallestSeen ||
+      (request.minBytes === undefined &&
+      request.upperComparator === undefined &&
+      request.outputFormat === undefined
+        ? attempt.bytes < smallestSeen.bytes
+        : distance(attempt.bytes) < distance(smallestSeen.bytes) ||
+          (distance(attempt.bytes) === distance(smallestSeen.bytes) &&
+            attempt.quality > smallestSeen.quality))
+    )
+      smallestSeen = attempt;
+    if (distance(attempt.bytes) === 0 && (!bestFit || attempt.quality > bestFit.quality)) {
       bestFit = attempt;
     }
     return blob;
   };
 
   const [qualityLo, qualityHi] = limits.qualityRange;
+  if (format === "png") {
+    try {
+      await encodeAt(1); // Lossless raster output; no quality setting or padding to meet bytes.
+      canvas.width = 1;
+      return await finalizeOutcome(
+        bestFit,
+        smallestSeen,
+        layout.upscaled,
+        encodeCount,
+        Date.now() - startTime,
+        targetWidth,
+        targetHeight,
+        request,
+        true,
+        format,
+      );
+    } catch (error) {
+      if (error instanceof TimeoutError) return { status: "timeout" };
+      if (error instanceof UnsupportedEncoderError) return { status: "unsupported-encoder" };
+      return { status: "error", message: error instanceof Error ? error.message : String(error) };
+    }
+  }
 
   try {
     // floor probeは二分探索の収束に依存せず、必ず「最悪の場合の候補」を1件確保する。
@@ -356,7 +461,12 @@ export async function targetFitBufferToJpeg(
     await encodeAt(qualityHi);
   } catch (error) {
     if (error instanceof TimeoutError) {
-      if (!bestFit && !smallestSeen) return { status: "timeout" };
+      if (
+        request.minBytes !== undefined ||
+        request.outputFormat !== undefined ||
+        (!bestFit && !smallestSeen)
+      )
+        return { status: "timeout" };
     } else if (error instanceof UnsupportedEncoderError) {
       return { status: "unsupported-encoder" };
     } else {
@@ -365,7 +475,20 @@ export async function targetFitBufferToJpeg(
   }
 
   const hiAlreadyFits = matchesQuality(bestFit, qualityHi);
-  if (!hiAlreadyFits) {
+  if (!hiAlreadyFits && request.minBytes !== undefined) {
+    try {
+      for (const quality of rangeFitProbes(qualityLo, qualityHi, limits.maxQualityIterations)) {
+        if (budgetExhausted()) break;
+        await encodeAt(quality);
+        // Descending quality: the first matching interior is the highest measured one.
+        if (matchesQuality(bestFit, quality)) break;
+      }
+    } catch (error) {
+      if (error instanceof TimeoutError) return { status: "timeout" };
+      if (error instanceof UnsupportedEncoderError) return { status: "unsupported-encoder" };
+      return { status: "error", message: error instanceof Error ? error.message : String(error) };
+    }
+  } else if (!hiAlreadyFits) {
     let lo = qualityLo;
     let hi = qualityHi;
     try {
@@ -381,7 +504,12 @@ export async function targetFitBufferToJpeg(
     } catch (error) {
       if (error instanceof TimeoutError) {
         // 既に得ている候補があれば、時間予算超過はエラーではなくその時点の最良結果として扱う
-        if (!bestFit && !smallestSeen) return { status: "timeout" };
+        if (
+          request.minBytes !== undefined ||
+          request.outputFormat !== undefined ||
+          (!bestFit && !smallestSeen)
+        )
+          return { status: "timeout" };
       } else if (error instanceof UnsupportedEncoderError) {
         return { status: "unsupported-encoder" };
       } else {
@@ -404,8 +532,9 @@ export async function targetFitBufferToJpeg(
     elapsedMs,
     targetWidth,
     targetHeight,
-    maxBytes,
+    request,
     request.containApproval !== undefined,
+    format,
   );
 }
 
@@ -439,8 +568,9 @@ async function finalizeOutcome(
   elapsedMs: number,
   targetWidth: number,
   targetHeight: number,
-  maxBytes: number,
+  capacity: FitCapacityCondition,
   verifyDecode: boolean,
+  format: FitOutputFormat,
 ): Promise<TargetFitComputeOutcome> {
   const winner = bestFit ?? smallestSeen;
   // floor probeが必ず1回成功しているため、winnerはこの時点で必ず存在するはずだが、
@@ -449,24 +579,30 @@ async function finalizeOutcome(
     return { status: "error", message: "no encode attempt was recorded" };
   }
 
-  const jpegBuffer = await winner.blob.arrayBuffer();
-  const declared = readDeclaredDimensions(new Uint8Array(jpegBuffer), "jpeg");
-  if (!declared) {
-    return { status: "error", message: "output JPEG dimensions could not be verified" };
+  const output = await winner.blob.arrayBuffer();
+  const bytes = new Uint8Array(output);
+  const declared = verifyDecode
+    ? readFitOutputDimensions(bytes, format)
+    : readDeclaredDimensions(bytes, "jpeg");
+  if (!declared || (verifyDecode && output.byteLength !== winner.blob.size)) {
+    return {
+      status: "error",
+      message: "output format, dimensions or byte count could not be verified",
+    };
   }
 
-  const candidate: TargetFitCandidate = {
-    jpegBuffer,
+  const candidate: TargetFitEncodedCandidate = {
+    ...(format === "jpeg" ? { jpegBuffer: output } : { outputBuffer: output }),
     width: declared.width,
     height: declared.height,
     quality: winner.quality,
-    bytes: jpegBuffer.byteLength,
+    bytes: output.byteLength,
     mimeType: winner.blob.type,
     upscaled,
   };
 
   const outputVerified =
-    candidate.mimeType === JPEG_MIME_TYPE &&
+    candidate.mimeType === FIT_OUTPUT[format].mime &&
     candidate.width === targetWidth &&
     candidate.height === targetHeight;
   if (!outputVerified) {
@@ -474,8 +610,6 @@ async function finalizeOutcome(
   }
 
   if (verifyDecode) {
-    const view = new Uint8Array(jpegBuffer);
-    if (view.at(-2) !== 0xff || view.at(-1) !== 0xd9) return { status: "unsupported-encoder" };
     try {
       const measured = await fitDeadline(createImageBitmap(winner.blob), 4_000, (late) =>
         late.close(),
@@ -488,7 +622,7 @@ async function finalizeOutcome(
     }
   }
 
-  if (candidate.bytes <= maxBytes) {
+  if (fitCapacityMiss(capacity, candidate.bytes) === null) {
     return { status: "done", candidate, encodeCount, elapsedMs };
   }
   return { status: "unreachable", bestCandidate: candidate, encodeCount, elapsedMs };
@@ -536,6 +670,18 @@ self.onmessage = async (event: MessageEvent<TargetFitWorkerRequestMessage>) => {
       }
     }
 
+    if (sourceFormat === "webp") {
+      const check = detectStaticFitWebp(bytes);
+      if (check !== "static") {
+        self.postMessage({
+          id,
+          type: "result",
+          status: check === "animated" ? "unsupported-animation" : "unsafe-dimensions",
+        } satisfies TargetFitWorkerResultMessage);
+        return;
+      }
+    }
+
     // createImageBitmap(decode)前に、ヘッダーだけから宣言寸法を読み取り安全性を検証する。
     const declaredDimensions: DeclaredDimensions | null = readDeclaredDimensions(
       bytes,
@@ -556,9 +702,13 @@ self.onmessage = async (event: MessageEvent<TargetFitWorkerRequestMessage>) => {
       targetWidth,
       targetHeight,
       maxBytes,
+      ...(data.outputFormat ? { outputFormat: data.outputFormat } : {}),
+      ...(data.minBytes !== undefined ? { minBytes: data.minBytes } : {}),
+      ...(data.upperComparator !== undefined ? { upperComparator: data.upperComparator } : {}),
       fitMode,
       background,
       ...(data.containApproval ? { containApproval: data.containApproval } : {}),
+      ...(data.dimensionLimits ? { dimensionLimits: data.dimensionLimits } : {}),
     });
 
     if (outcome.status === "done") {
@@ -570,7 +720,7 @@ self.onmessage = async (event: MessageEvent<TargetFitWorkerRequestMessage>) => {
         encodeCount: outcome.encodeCount,
         elapsedMs: outcome.elapsedMs,
       };
-      self.postMessage(message, [outcome.candidate.jpegBuffer]);
+      self.postMessage(message, [outcome.candidate.jpegBuffer ?? outcome.candidate.outputBuffer]);
       return;
     }
     if (outcome.status === "unreachable") {
@@ -582,7 +732,9 @@ self.onmessage = async (event: MessageEvent<TargetFitWorkerRequestMessage>) => {
         encodeCount: outcome.encodeCount,
         elapsedMs: outcome.elapsedMs,
       };
-      self.postMessage(message, [outcome.bestCandidate.jpegBuffer]);
+      self.postMessage(message, [
+        outcome.bestCandidate.jpegBuffer ?? outcome.bestCandidate.outputBuffer,
+      ]);
       return;
     }
     if (outcome.status === "approval-mismatch") {

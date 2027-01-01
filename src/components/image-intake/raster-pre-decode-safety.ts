@@ -1,3 +1,4 @@
+import { detectStaticFitWebp } from "./fit-static-webp";
 import { detectApng } from "./apng-detection";
 import { fitDeadline } from "./fit-deadline";
 import { DECODE_SAFETY_LIMITS, validateDeclaredDimensions } from "./decode-safety";
@@ -25,6 +26,7 @@ export type RasterPreDecodeSafetyOutcome =
   | { kind: "unsafe-dimensions" }
   | { kind: "decode-failed" }
   | { kind: "animated-png" }
+  | { kind: "animated-webp" }
   | { kind: "ready"; dimensions: ImageDimensions };
 
 /**
@@ -43,7 +45,7 @@ export type RasterPreDecodeSafetyOutcome =
  * 断定しないよう、decode-failedとして区別する(avifPreflightと同じ設計)。
  */
 export async function rasterPreDecodeSafetyPreflight(
-  file: File,
+  file: Blob,
   objectUrl: string,
   format: RasterPreDecodeFormat,
   staticOrientedRaster = false,
@@ -55,6 +57,12 @@ export async function rasterPreDecodeSafetyPreflight(
   const reading = file.arrayBuffer();
   const buffer = staticOrientedRaster ? await fitDeadline(reading, 10_000) : await reading;
   const bytes = new Uint8Array(buffer);
+  if (staticOrientedRaster && format === "webp") {
+    const kind = detectStaticFitWebp(bytes);
+    if (kind === "animated") return { kind: "animated-webp" };
+    if (kind === "unsafe") return { kind: "unsafe-dimensions" };
+    if (kind !== "static") return { kind: "decode-failed" };
+  }
   const declared = readDeclaredDimensions(bytes, format);
   const safetyError = validateDeclaredDimensions(declared, DECODE_SAFETY_LIMITS);
   if (safetyError) {
@@ -69,10 +77,9 @@ export async function rasterPreDecodeSafetyPreflight(
         if (kind !== "static") return { kind: "decode-failed" };
       }
       const bitmap = await fitDeadline(
-        createImageBitmap(
-          new Blob([buffer], { type: format === "jpeg" ? "image/jpeg" : "image/png" }),
-          { imageOrientation: "from-image" },
-        ),
+        createImageBitmap(new Blob([buffer], { type: `image/${format}` }), {
+          imageOrientation: "from-image",
+        }),
         15_000,
         (late) => late.close(),
       );

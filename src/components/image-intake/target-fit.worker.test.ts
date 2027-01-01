@@ -145,6 +145,45 @@ describe("targetFitBufferToJpeg", () => {
     vi.unstubAllGlobals();
   });
 
+  it("chooses the highest measured fit despite non-monotonic bytes and fixes the raster", async () => {
+    bytesForQuality = (q) => (q === 0.92 ? 250 : q === 0.35 ? 80 : q > 0.7 ? 149 : 151);
+    const outcome = await targetFitBufferToJpeg(
+      new ArrayBuffer(8),
+      "png",
+      defaultRequest({ minBytes: 149, maxBytes: 150, upperComparator: "lt" }),
+    );
+    expect(outcome).toMatchObject({
+      status: "done",
+      candidate: { bytes: 149, width: 200, height: 100 },
+    });
+    expect(encodeCalls).toHaveLength(3);
+    expect(drawImageCalls).toEqual([[0, 0, 200, 100]]);
+  });
+
+  it("chooses a nearest under-minimum candidate with deterministic quality tie-break", async () => {
+    bytesForQuality = (q) => (q === 0.35 ? 90 : q < 0.7 ? 110 : 90);
+    const outcome = await targetFitBufferToJpeg(
+      new ArrayBuffer(8),
+      "jpeg",
+      defaultRequest({ minBytes: 95, maxBytes: 104 }),
+    );
+    expect(outcome).toMatchObject({
+      status: "unreachable",
+      bestCandidate: { bytes: 90, quality: 0.92 },
+    });
+    expect(encodeCalls).toHaveLength(10);
+  });
+
+  it("a byte exactly at a strict threshold does not pass", async () => {
+    bytesForQuality = () => 100;
+    const outcome = await targetFitBufferToJpeg(
+      new ArrayBuffer(8),
+      "jpeg",
+      defaultRequest({ maxBytes: 100, upperComparator: "lt" }),
+    );
+    expect(outcome).toMatchObject({ status: "unreachable", bestCandidate: { bytes: 100 } });
+  });
+
   it("canvasを1回だけ作成し、drawImageも1回だけ呼ぶ(draw-once, encode-many)", async () => {
     const outcome = await targetFitBufferToJpeg(new ArrayBuffer(8), "png", defaultRequest());
     expect(outcome.status).toBe("done");

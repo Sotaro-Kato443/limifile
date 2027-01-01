@@ -1799,6 +1799,10 @@ h1 {
   margin: 0;
 }
 
+.fit-panel__fields label {
+  overflow-wrap: anywhere;
+}
+
 .fit-panel__fields input[type="text"],
 .fit-panel__fields select {
   box-sizing: border-box;
@@ -1819,6 +1823,8 @@ h1 {
 
 .fit-panel__cap {
   display: grid;
+  flex: 1;
+  min-inline-size: 0;
   grid-template-columns: minmax(0, 1fr) max-content;
   gap: 0.5rem;
 }
@@ -1847,6 +1853,25 @@ h1 {
   .fit-list-item .image-list-item__remove {
     margin-inline-start: auto;
     order: 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .fit-panel,
+  .fit-panel__fields,
+  .fit-panel__fields .signature-resizer-panel__field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fit-panel__fields .signature-resizer-panel__field {
+    display: grid;
+    align-items: start;
+    gap: 0.25rem;
+  }
+
+  .fit-panel__fields .signature-resizer-panel__field > select {
+    inline-size: 100%;
+    font-size: 0.875rem;
   }
 }
 
