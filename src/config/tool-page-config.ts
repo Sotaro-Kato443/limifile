@@ -9,7 +9,7 @@ import {
 } from "./public-pages";
 
 /**
- * ツールページ(トップ含む)のkey。公開ページ全体(ツール16件+licenses+信頼ページ3件)を管理する
+ * ツールページ(トップ含む)のkey。公開ページ全体(ツール17件+licenses+信頼ページ3件)を管理する
  * PublicPageKey(public-pages.ts)から、licenses・privacy・terms・contactを除いたsubsetとして
  * 定義する。これらはツールナビゲーション・ツールカードの対象外のため、この型に含めない。
  */
@@ -63,6 +63,7 @@ const TOOL_DEFINITIONS: Record<ToolPageKey, ToolDefinition> = {
   "webp-to-jpg": { key: "webp-to-jpg", indexable: true },
   "avif-to-jpg": { key: "avif-to-jpg", indexable: true },
   "signature-resizer": { key: "signature-resizer", indexable: true },
+  "resize-and-compress-image": { key: "resize-and-compress-image", indexable: false },
 };
 
 /**

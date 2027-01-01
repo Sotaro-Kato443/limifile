@@ -1191,5 +1191,75 @@ export const en: EnglishPageContent = {
       popularSizesHeading: POPULAR_SIZES_HEADING,
       popularSizesLinks: [],
     },
+    "resize-and-compress-image": {
+      intro: [
+        {
+          type: "text",
+          text: "Set exact pixel dimensions or one or two maximum dimensions and a file-size limit or range. Choose JPG, PNG or WebP output and check the measured file before saving it.",
+        },
+      ],
+      featuresHeading: FEATURES_HEADING,
+      features: [
+        "Choose exact dimensions or maximum dimensions, and set limits in decimal KB or MB.",
+        "Keep the full image. In exact mode, white margins or enlargement require confirmation. In limit mode, the tool keeps proportions without enlarging or adding margins.",
+        "Check the actual output width, height, byte count and format against your conditions.",
+      ],
+      howToHeading: HOW_TO_HEADING,
+      howToSteps: [
+        "Read the dimensions, maximum size and accepted format in your form or delivery instructions.",
+        "Choose a JPEG, HEIC, static PNG or static WebP. For exact sizing enter both sides; for proportional sizing enter either or both limits. Set a maximum (at most or less than), optionally a minimum, and select the output format.",
+        "Review any white margins or enlargement, then allow those changes if your instructions permit them.",
+        "Process the image. Save a result for use only if all specified conditions are met, then review its appearance.",
+      ],
+      limitationsHeading: LIMITATIONS_HEADING,
+      limitations: [
+        "Each input can be up to 50 MiB. JPEG, HEIC, static PNG and static WebP are supported. Animated PNG and WebP are not.",
+        "Set 1–8,000 pixels per side within the safe pixel limit and file-size limits of 1–50,000,000 whole bytes. Cropping is not supported.",
+        "JPG and WebP try a finite set of quality settings at fixed dimensions. PNG uses a single lossless encode of the resized raster. A candidate outside the range is for review, not submission.",
+        "Check the full submission instructions yourself, including image content, background or whether editing is allowed. Passing these checks does not guarantee acceptance.",
+      ],
+      technicalNote: [],
+      specsHeading: SPECS_HEADING,
+      specs: [],
+      privacyHeading: PRIVACY_HEADING,
+      privacyNote:
+        "Selected images are processed on your device and are not uploaded to a LimiFile server.",
+      faqHeading: FAQ_HEADING,
+      faq: [
+        {
+          question: "What if my form says 100 KB and also lists a width and height?",
+          answer:
+            "Enter both pixel dimensions and 100 KB. This tool checks 100 KB as 100,000 bytes, including a file of exactly 100,000 bytes. For a strictly smaller file, select “Less than”. Add a minimum if the form requires one.",
+        },
+        {
+          question: "Will a portrait photo be cropped to a square?",
+          answer:
+            "No. The full image is centered inside the exact canvas. If its proportions differ, the unused space is white, after you approve the margins.",
+        },
+        {
+          question: "Can I use transparent PNG or WebP?",
+          answer:
+            "Yes, static PNG and WebP are supported. JPG fills transparency with white. PNG and WebP retain transparency; approved margins remain white. Animated PNG and WebP are not accepted.",
+        },
+        {
+          question: "Why is the candidate outside my size range?",
+          answer:
+            "The output dimensions are fixed first. Not every range has a match among the tested encodes. No extra bytes are added and the tool never shrinks further to reach the range.",
+        },
+        {
+          question: "Do all passes mean a form will accept the image?",
+          answer:
+            "No. Confirm the saved image meets the form's other instructions, such as content, color and whether altered images are accepted.",
+        },
+      ],
+      relatedHeading: RELATED_HEADING,
+      relatedLinks: [
+        { page: "compress-image", label: "If dimensions are flexible, compress to a target size" },
+        { page: "heic-to-jpg", label: "Convert an iPhone HEIC photo to JPG first" },
+        { page: "signature-resizer", label: "Resize a signature" },
+      ],
+      popularSizesHeading: POPULAR_SIZES_HEADING,
+      popularSizesLinks: [],
+    },
   },
 };

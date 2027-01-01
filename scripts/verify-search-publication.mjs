@@ -3,7 +3,7 @@
  * PR "search publication files"(robots.txt・sitemap.xml)を検証するスクリプト。
  *
  * Phase A: 通常build(PUBLIC_ALLOW_INDEXINGを確実に除いた状態)
- *   - 通常ページ33件(en/ja計9ツール×2 + 英語専用固定容量4ページ・avif-to-jpg・signature-resizerの
+ *   - 通常ページ35件(en/ja計9ツール×2 + 英語専用固定容量4ページ・avif-to-jpg・signature-resizerの
  *     計6ページ×1、licenses/privacy/terms/contactの8件込み)がすべてnoindex,nofollow
  *   - 404×2がnoindex
  *   - dist/robots.txt・dist/sitemap.xmlが存在しない
@@ -71,6 +71,7 @@ function runBuild(env = {}) {
 const toolPages = expandPages(SITE_PAGES.filter((page) => page.isTool)).map((p) => ({
   url: p.url,
   distRel: p.distRel,
+  indexable: SITE_PAGES.find((page) => page.key === p.key)?.indexable,
 }));
 const infoPages = expandPages(SITE_PAGES.filter((page) => !page.isTool)).map((p) => ({
   url: p.url,
@@ -120,8 +121,9 @@ for (const page of toolPages) {
     continue;
   }
   check(
-    `${page.url}: noindexが外れている(release-mode)`,
-    !html.includes('content="noindex, nofollow"'),
+    `${page.url}: page-level設定どおりの索引状態(release-mode)`,
+    typeof page.indexable === "boolean" &&
+      html.includes('content="noindex, nofollow"') === !page.indexable,
   );
 }
 for (const page of infoPages) {

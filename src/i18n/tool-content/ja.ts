@@ -108,4 +108,14 @@ export const ja: Record<JapaneseToolPageKey, ToolContent> = {
     formats: "WebP",
     seoTitle: "WebPをJPGに変換 | LimiFile",
   },
+  "resize-and-compress-image": {
+    heading: "画像の寸法と容量を指定して調整",
+    description:
+      "幅・高さと容量の範囲を指定し、JPG・PNG・WebPから出力形式を選択。保存前に寸法・容量・形式を実測で確認できます。",
+    navLabel: "寸法・容量指定",
+    cardTitle: "寸法と容量を指定して調整",
+    cardDescription: "画像の寸法・容量条件・形式をまとめて確認。",
+    seoTitle: "画像のリサイズ・圧縮をピクセルと容量で指定 | LimiFile",
+    formats: "JPEG / HEIC / PNG / WebP → JPG / PNG / WebP",
+  },
 };

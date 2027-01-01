@@ -29,11 +29,12 @@ if (!existsSync(distDir)) {
   execSync("npm run build", { cwd: rootDir, stdio: "inherit" });
 }
 
-// client:load でPreactコンポーネントを読み込む14ページ(英語7 + 日本語7)
+// client:load でPreactコンポーネントを読み込む代表ページ
 const preactIslandPages = [
   "index.html",
   "heic-to-jpg/index.html",
   "compress-image/index.html",
+  "resize-and-compress-image/index.html",
   "compress-image-to-500kb/index.html",
   "remove-exif/index.html",
   "png-to-webp/index.html",
@@ -41,6 +42,7 @@ const preactIslandPages = [
   "ja/index.html",
   "ja/heic-to-jpg/index.html",
   "ja/compress-image/index.html",
+  "ja/resize-and-compress-image/index.html",
   "ja/compress-image-to-500kb/index.html",
   "ja/compress-image-to-1mb/index.html",
   "ja/remove-exif/index.html",

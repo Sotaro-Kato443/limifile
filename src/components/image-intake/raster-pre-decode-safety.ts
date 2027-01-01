@@ -1,3 +1,6 @@
+import { detectStaticFitWebp } from "./fit-static-webp";
+import { detectApng } from "./apng-detection";
+import { fitDeadline } from "./fit-deadline";
 import { DECODE_SAFETY_LIMITS, validateDeclaredDimensions } from "./decode-safety";
 import { readDeclaredDimensions } from "./image-header-dimensions";
 import { getImageDimensions } from "./image-dimensions";
@@ -22,6 +25,8 @@ export type RasterPreDecodeSafetyOutcome =
   | { kind: "too-large" }
   | { kind: "unsafe-dimensions" }
   | { kind: "decode-failed" }
+  | { kind: "animated-png" }
+  | { kind: "animated-webp" }
   | { kind: "ready"; dimensions: ImageDimensions };
 
 /**
@@ -40,16 +45,24 @@ export type RasterPreDecodeSafetyOutcome =
  * 断定しないよう、decode-failedとして区別する(avifPreflightと同じ設計)。
  */
 export async function rasterPreDecodeSafetyPreflight(
-  file: File,
+  file: Blob,
   objectUrl: string,
   format: RasterPreDecodeFormat,
+  staticOrientedRaster = false,
 ): Promise<RasterPreDecodeSafetyOutcome> {
   if (file.size > MAX_RASTER_PRE_DECODE_INPUT_BYTES) {
     return { kind: "too-large" };
   }
 
-  const buffer = await file.arrayBuffer();
+  const reading = file.arrayBuffer();
+  const buffer = staticOrientedRaster ? await fitDeadline(reading, 10_000) : await reading;
   const bytes = new Uint8Array(buffer);
+  if (staticOrientedRaster && format === "webp") {
+    const kind = detectStaticFitWebp(bytes);
+    if (kind === "animated") return { kind: "animated-webp" };
+    if (kind === "unsafe") return { kind: "unsafe-dimensions" };
+    if (kind !== "static") return { kind: "decode-failed" };
+  }
   const declared = readDeclaredDimensions(bytes, format);
   const safetyError = validateDeclaredDimensions(declared, DECODE_SAFETY_LIMITS);
   if (safetyError) {
@@ -57,6 +70,25 @@ export async function rasterPreDecodeSafetyPreflight(
   }
 
   try {
+    if (staticOrientedRaster) {
+      if (format === "png") {
+        const kind = detectApng(bytes);
+        if (kind === "animated") return { kind: "animated-png" };
+        if (kind !== "static") return { kind: "decode-failed" };
+      }
+      const bitmap = await fitDeadline(
+        createImageBitmap(new Blob([buffer], { type: `image/${format}` }), {
+          imageOrientation: "from-image",
+        }),
+        15_000,
+        (late) => late.close(),
+      );
+      const dimensions = { width: bitmap.width, height: bitmap.height };
+      bitmap.close();
+      return validateDeclaredDimensions(dimensions, DECODE_SAFETY_LIMITS)
+        ? { kind: "unsafe-dimensions" }
+        : { kind: "ready", dimensions };
+    }
     const dimensions = await getImageDimensions(objectUrl);
     return { kind: "ready", dimensions };
   } catch {

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { fitDeadline } from "./fit-deadline";
+import { verifyFitCandidate } from "./verify-fit-candidate";
 import { createObjectUrlManager, type ObjectUrlManager } from "./object-url-manager";
 import { buildConditionChecklist } from "./target-fit-condition-check";
 import { createTargetFitClient, type TargetFitClient } from "./target-fit-client";
 import { targetFitOutputFileName } from "./target-fit-output-filename";
 import type {
-  TargetFitCandidate,
+  TargetFitEncodedCandidate,
   TargetFitEligibility,
   TargetFitFailureReason,
   TargetFitJob,
@@ -29,11 +31,20 @@ function detectTargetFitSupport(): boolean {
 
 function sourceFor(
   item: IntakeItem,
-  allowedSourceFormats: readonly TargetFitSourceFormat[],
+  allowedSourceFormats: readonly (TargetFitSourceFormat | "heic")[],
 ): TargetFitSource | null {
-  if (item.status.kind !== "ready") return null;
   const format = item.detectedFormat;
-  if (format !== "jpeg" && format !== "png") return null;
+  if (
+    format === "heic" &&
+    allowedSourceFormats.includes(format) &&
+    item.status.kind === "heic-done"
+  ) {
+    const { blob, width, height } = item.status.result;
+    if (blob.type !== "image/jpeg") return null;
+    return { blob, width, height, format: "jpeg" };
+  }
+  if (item.status.kind !== "ready") return null;
+  if (format !== "jpeg" && format !== "png" && format !== "webp") return null;
   if (!allowedSourceFormats.includes(format)) return null;
   return {
     blob: item.file,
@@ -50,7 +61,7 @@ function sourceFor(
 export function eligibilityFor(
   item: IntakeItem,
   isSupported: boolean,
-  allowedSourceFormats: readonly TargetFitSourceFormat[],
+  allowedSourceFormats: readonly (TargetFitSourceFormat | "heic")[],
 ): TargetFitEligibility {
   if (!isSupported) return { kind: "unsupported-browser" };
 
@@ -88,25 +99,32 @@ function bumpVersion(versions: Record<string, number>, itemId: string): number {
   return next;
 }
 
+function legacyFitJpegBlob(candidate: TargetFitEncodedCandidate) {
+  if (!candidate.jpegBuffer || candidate.outputBuffer !== undefined)
+    throw new Error("Unexpected non-JPEG response");
+  return new Blob([candidate.jpegBuffer], { type: candidate.mimeType });
+}
+
 function buildResult(
-  candidate: TargetFitCandidate,
+  candidate: TargetFitEncodedCandidate,
   request: TargetFitRequest,
   source: TargetFitSource,
   outputFileName: string,
   objectUrl: string,
   encodeCount: number,
   elapsedMs: number,
+  verified?: ReturnType<typeof verifyFitCandidate>,
 ): TargetFitResult {
   // Worker側(target-fit.worker.ts)がblob.typeとして実測確認した値をそのまま使う。
   // ここで"image/jpeg"を決め打ちすると、Workerが実際に検証した結果を無視して
   // 未検証のバイト列へ後からラベルを貼り直すことになってしまう(レビューで指摘)。
-  const jpegBlob = new Blob([candidate.jpegBuffer], { type: candidate.mimeType });
+  const blob = verified?.blob ?? legacyFitJpegBlob(candidate);
   return {
     objectUrl,
-    blob: jpegBlob,
+    blob,
     outputFileName,
     request,
-    checklist: buildConditionChecklist(candidate, request),
+    checklist: verified?.checklist ?? buildConditionChecklist(candidate, request),
     originalBytes: source.blob.size,
     originalWidth: source.width,
     originalHeight: source.height,
@@ -147,7 +165,8 @@ export interface UseTargetFitResult {
  */
 export function useTargetFit(
   errors: Record<TargetFitFailureReason, string>,
-  allowedSourceFormats: readonly TargetFitSourceFormat[],
+  allowedSourceFormats: readonly (TargetFitSourceFormat | "heic")[],
+  strictOutput = false,
 ): UseTargetFitResult {
   const [jobs, setJobs] = useState<Record<string, TargetFitJob>>({});
 
@@ -159,7 +178,7 @@ export function useTargetFit(
 
   const clientRef = useRef<TargetFitClient>();
   if (!clientRef.current && isSupported) {
-    clientRef.current = createTargetFitClient();
+    clientRef.current = createTargetFitClient(undefined, strictOutput ? 22_000 : undefined);
   }
 
   const urlManagerRef = useRef<ObjectUrlManager>();
@@ -191,11 +210,20 @@ export function useTargetFit(
       const eligibility = eligibilityFor(item, isSupported, allowedSourceFormats);
       if (eligibility.kind !== "ready") return;
       const { source } = eligibility;
+      if (strictOutput && !request.containApproval) return;
+      if (
+        !strictOutput &&
+        (request.dimensionLimits !== undefined ||
+          request.minBytes !== undefined ||
+          request.upperComparator !== undefined ||
+          request.outputFormat !== undefined)
+      )
+        return;
 
       const version = bumpVersion(requestVersionsRef.current, item.id);
       clientRef.current?.cancel(item.id);
 
-      const outputFileName = targetFitOutputFileName(item.file.name);
+      const outputFileName = targetFitOutputFileName(item.file.name, request.outputFormat);
       const urlManager = urlManagerRef.current!;
       urlManager.revoke(targetFitUrlId(item.id));
       urlManager.revoke(targetFitBestCandidateUrlId(item.id));
@@ -203,11 +231,18 @@ export function useTargetFit(
       updateJob(item.id, { request, status: { kind: "queued" } });
 
       void (async () => {
-        const readPromise = source.blob.arrayBuffer().then(
-          (buffer) => ({ ok: true as const, buffer }),
-          (error: unknown) => ({ ok: false as const, error }),
-        );
+        const readSource = () =>
+          Promise.resolve()
+            .then(() => {
+              const pending = source.blob.arrayBuffer();
+              return strictOutput ? fitDeadline(pending, 10_000) : pending;
+            })
+            .then(
+              (buffer) => ({ ok: true as const, buffer }),
+              (error: unknown) => ({ ok: false as const, error }),
+            );
 
+        const eagerRead = strictOutput ? null : readSource();
         const myTurn = enqueueOrderChainRef.current;
         let releaseNextTurn = () => {};
         const nextTurn = new Promise<void>((resolve) => {
@@ -219,7 +254,7 @@ export function useTargetFit(
           await myTurn;
           if (currentVersion(requestVersionsRef.current, item.id) !== version) return;
 
-          const readResult = await readPromise;
+          const readResult = await (eagerRead ?? readSource());
           if (currentVersion(requestVersionsRef.current, item.id) !== version) return;
 
           if (!readResult.ok) {
@@ -241,8 +276,15 @@ export function useTargetFit(
               targetWidth: request.targetWidth,
               targetHeight: request.targetHeight,
               maxBytes: request.maxBytes,
+              ...(request.outputFormat ? { outputFormat: request.outputFormat } : {}),
+              ...(request.minBytes !== undefined ? { minBytes: request.minBytes } : {}),
+              ...(request.upperComparator !== undefined
+                ? { upperComparator: request.upperComparator }
+                : {}),
               fitMode: request.fitMode,
               background: request.background,
+              ...(request.containApproval ? { containApproval: request.containApproval } : {}),
+              ...(request.dimensionLimits ? { dimensionLimits: request.dimensionLimits } : {}),
             },
             {
               onStart: () => {
@@ -252,7 +294,7 @@ export function useTargetFit(
             },
           );
 
-          releaseNextTurn();
+          if (!strictOutput) releaseNextTurn();
 
           const outcome = await outcomePromise;
           if (currentVersion(requestVersionsRef.current, item.id) !== version) return;
@@ -264,6 +306,17 @@ export function useTargetFit(
             updateJob(item.id, {
               request,
               status: { kind: "error", reason: "encode-failed", message: outcome.message },
+            });
+            return;
+          }
+          if (outcome.status === "approval-mismatch") {
+            updateJob(item.id, {
+              request,
+              status: {
+                kind: "error",
+                reason: "invalid-request",
+                message: errors["invalid-request"],
+              },
             });
             return;
           }
@@ -281,46 +334,53 @@ export function useTargetFit(
             return;
           }
 
-          if (outcome.status === "done") {
-            const objectUrl = urlManagerRef.current!.create(
-              targetFitUrlId(item.id),
-              new Blob([outcome.candidate.jpegBuffer], { type: outcome.candidate.mimeType }),
-            );
-            const result = buildResult(
-              outcome.candidate,
+          const candidate = outcome.status === "done" ? outcome.candidate : outcome.bestCandidate;
+          const verified = strictOutput
+            ? verifyFitCandidate(candidate, request, outcome.status)
+            : null;
+          if (strictOutput && !verified) {
+            updateJob(item.id, {
               request,
-              source,
-              outputFileName,
-              objectUrl,
-              outcome.encodeCount,
-              outcome.elapsedMs,
-            );
-            updateJob(item.id, { request, status: { kind: "done", result } });
+              status: {
+                kind: "error",
+                reason: "unsupported-encoder",
+                message: errors["unsupported-encoder"],
+              },
+            });
             return;
           }
-
-          // unreachable: bestCandidateは必ず存在する(target-fit.worker.tsのfloor probeが保証する)。
-          // 達成不能でもdownload可能な結果として提示する(該当条件をchecklist側で✗表示する)。
+          const urlId =
+            outcome.status === "done"
+              ? targetFitUrlId(item.id)
+              : targetFitBestCandidateUrlId(item.id);
           const objectUrl = urlManagerRef.current!.create(
-            targetFitBestCandidateUrlId(item.id),
-            new Blob([outcome.bestCandidate.jpegBuffer], { type: outcome.bestCandidate.mimeType }),
+            urlId,
+            verified?.blob ?? legacyFitJpegBlob(candidate),
           );
           const result = buildResult(
-            outcome.bestCandidate,
+            candidate,
             request,
             source,
             outputFileName,
             objectUrl,
             outcome.encodeCount,
             outcome.elapsedMs,
+            verified,
           );
-          updateJob(item.id, { request, status: { kind: "unreachable", result } });
+          updateJob(item.id, { request, status: { kind: outcome.status, result } });
+        } catch {
+          if (currentVersion(requestVersionsRef.current, item.id) === version) {
+            updateJob(item.id, {
+              request,
+              status: { kind: "error", reason: "encode-failed", message: errors["encode-failed"] },
+            });
+          }
         } finally {
           releaseNextTurn();
         }
       })();
     },
-    [isSupported, updateJob, errors, allowedSourceFormats],
+    [isSupported, updateJob, errors, allowedSourceFormats, strictOutput],
   );
 
   const cancelTargetFit = useCallback((itemId: string) => {

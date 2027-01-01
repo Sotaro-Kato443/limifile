@@ -25,8 +25,8 @@ const EN_ONLY_KEYS: PublicPageKey[] = [
 ];
 
 describe("PUBLIC_PAGE_KEYS", () => {
-  it("全20key(トップ+ツール15+licenses+privacy+terms+contact)を持つ", () => {
-    expect(PUBLIC_PAGE_KEYS).toHaveLength(20);
+  it("全21key(トップ+ツール16+licenses+privacy+terms+contact)を持つ", () => {
+    expect(PUBLIC_PAGE_KEYS).toHaveLength(21);
     expect(PUBLIC_PAGE_KEYS).toContain("default");
     expect(PUBLIC_PAGE_KEYS).toContain("compress-image-to-500kb");
     for (const key of EN_ONLY_KEYS) {
@@ -143,12 +143,12 @@ describe("buildLocalizedPagePath", () => {
     );
   });
 
-  it("実在するlocaleの組み合わせだけで、重複しない33件の公開URLを生成する(20key、英語専用6・日本語専用1)", () => {
+  it("実在するlocaleの組み合わせだけで、重複しない35件の公開URLを生成する(21key、英語専用6・日本語専用1)", () => {
     const paths = PUBLIC_PAGE_KEYS.flatMap((key) =>
       getLocalesForPage(key).map((locale) => buildLocalizedPagePath(locale, key)),
     );
-    expect(paths).toHaveLength(33);
-    expect(new Set(paths).size).toBe(33);
+    expect(paths).toHaveLength(35);
+    expect(new Set(paths).size).toBe(35);
     for (const p of paths) {
       expect(p === "/" || p.endsWith("/")).toBe(true);
       expect(p).not.toMatch(/\/\//);

@@ -28,6 +28,7 @@ export type IntakeItemStatus =
   | { kind: "heic-done"; result: HeicConversionResult }
   /** HEIC→JPG変換失敗 */
   | { kind: "heic-error"; message: string }
+  | { kind: "heic-cancelled" }
   /** HEICファイルサイズが上限(MAX_HEIC_INPUT_BYTES)を超えるため、Workerへ送信する前に拒否した */
   | { kind: "heic-too-large" }
   /** Worker/WebAssembly/OffscreenCanvas等、HEIC変換に必要なブラウザ機能が無いため開始しなかった */
@@ -72,7 +73,9 @@ export type IntakeItemStatus =
    * 失敗した場合。avif-decode-failedと同じく、原因(非対応コーデック/破損ファイル)を
    * 断定しないメッセージを表示する。
    */
-  | { kind: "raster-decode-failed" };
+  | { kind: "raster-decode-failed" }
+  | { kind: "raster-animated-png" }
+  | { kind: "raster-animated-webp" };
 
 export interface IntakeItem {
   id: string;

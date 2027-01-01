@@ -158,4 +158,14 @@ export const en: Record<EnglishToolPageKey, ToolContent> = {
     formats: "JPEG, PNG",
     seoTitle: "Signature Resizer | LimiFile",
   },
+  "resize-and-compress-image": {
+    heading: "Resize and compress an image",
+    description:
+      "Set exact or maximum dimensions and a file-size range. Choose JPG, PNG or WebP output and check the measured file before saving.",
+    navLabel: "Resize and compress",
+    cardTitle: "Match dimensions and file size",
+    cardDescription: "Check dimensions, file-size limits and format together.",
+    seoTitle: "Resize and Compress to Exact Pixels and File Size | LimiFile",
+    formats: "JPEG / HEIC / PNG / WebP → JPG / PNG / WebP",
+  },
 };

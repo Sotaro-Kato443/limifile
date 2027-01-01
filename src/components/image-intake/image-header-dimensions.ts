@@ -1,4 +1,4 @@
-import { readWebpChunks } from "./webp-riff";
+import { readWebpChunks, type WebpChunk } from "./webp-riff";
 import type { SupportedImageFormat } from "./types";
 
 export interface DeclaredDimensions {
@@ -116,36 +116,42 @@ function readWebpDimensions(bytes: Uint8Array): DeclaredDimensions | null {
   const chunks = readWebpChunks(bytes);
   if (typeof chunks === "string") return null; // "not-webp" | "malformed"
 
-  for (const { fourCC, payloadStart, payloadEnd } of chunks) {
-    if (fourCC === "VP8X") {
-      if (payloadEnd - payloadStart < 10) return null;
-      const widthMinus1 =
-        bytes[payloadStart + 4] | (bytes[payloadStart + 5] << 8) | (bytes[payloadStart + 6] << 16);
-      const heightMinus1 =
-        bytes[payloadStart + 7] | (bytes[payloadStart + 8] << 8) | (bytes[payloadStart + 9] << 16);
-      return { width: widthMinus1 + 1, height: heightMinus1 + 1 };
-    }
+  const chunk = chunks.find(({ fourCC }) => ["VP8X", "VP8 ", "VP8L"].includes(fourCC));
+  return chunk ? readWebpChunkDimensions(bytes, chunk) : null;
+}
 
-    if (fourCC === "VP8 ") {
-      if (payloadEnd - payloadStart < 10) return null;
-      const hasStartCode =
-        bytes[payloadStart + 3] === 0x9d &&
-        bytes[payloadStart + 4] === 0x01 &&
-        bytes[payloadStart + 5] === 0x2a;
-      if (!hasStartCode) return null;
-      const width = readUint16LE(bytes, payloadStart + 6) & 0x3fff;
-      const height = readUint16LE(bytes, payloadStart + 8) & 0x3fff;
-      return { width, height };
-    }
+export function readWebpChunkDimensions(
+  bytes: Uint8Array,
+  { fourCC, payloadStart, payloadEnd }: WebpChunk,
+): DeclaredDimensions | null {
+  if (fourCC === "VP8X") {
+    if (payloadEnd - payloadStart < 10) return null;
+    const widthMinus1 =
+      bytes[payloadStart + 4] | (bytes[payloadStart + 5] << 8) | (bytes[payloadStart + 6] << 16);
+    const heightMinus1 =
+      bytes[payloadStart + 7] | (bytes[payloadStart + 8] << 8) | (bytes[payloadStart + 9] << 16);
+    return { width: widthMinus1 + 1, height: heightMinus1 + 1 };
+  }
 
-    if (fourCC === "VP8L") {
-      if (payloadEnd - payloadStart < 5) return null;
-      if (bytes[payloadStart] !== 0x2f) return null;
-      const packed = readUint32LE(bytes, payloadStart + 1);
-      const width = (packed & 0x3fff) + 1;
-      const height = ((packed >>> 14) & 0x3fff) + 1;
-      return { width, height };
-    }
+  if (fourCC === "VP8 ") {
+    if (payloadEnd - payloadStart < 10) return null;
+    const hasStartCode =
+      bytes[payloadStart + 3] === 0x9d &&
+      bytes[payloadStart + 4] === 0x01 &&
+      bytes[payloadStart + 5] === 0x2a;
+    if (!hasStartCode) return null;
+    const width = readUint16LE(bytes, payloadStart + 6) & 0x3fff;
+    const height = readUint16LE(bytes, payloadStart + 8) & 0x3fff;
+    return { width, height };
+  }
+
+  if (fourCC === "VP8L") {
+    if (payloadEnd - payloadStart < 5) return null;
+    if (bytes[payloadStart] !== 0x2f) return null;
+    const packed = readUint32LE(bytes, payloadStart + 1);
+    const width = (packed & 0x3fff) + 1;
+    const height = ((packed >>> 14) & 0x3fff) + 1;
+    return { width, height };
   }
   return null;
 }

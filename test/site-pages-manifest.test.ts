@@ -26,6 +26,7 @@ const TOOL_PAGE_KEYS = new Set<PublicPageKey>([
   "webp-to-jpg",
   "avif-to-jpg",
   "signature-resizer",
+  "resize-and-compress-image",
 ]);
 
 /**
@@ -94,7 +95,7 @@ describe("SITE_PAGES(scripts/lib/site-pages.mjs)とTypeScript側の実装が一�
   });
 });
 
-it("実在する33公開URLに日本語専用1MBを1件だけ追加する", () => {
+it("日本語専用1MBを一件保持し、実在URLを35件にする", () => {
   const manifestPage = SITE_PAGES.find((page) => page.key === "compress-image-to-1mb");
   expect(manifestPage).toEqual({
     key: "compress-image-to-1mb",
@@ -103,5 +104,21 @@ it("実在する33公開URLに日本語専用1MBを1件だけ追加する", () =
     indexable: true,
     locales: ["ja"],
   });
-  expect(SITE_PAGES.flatMap((page) => page.locales)).toHaveLength(33);
+  expect(SITE_PAGES.flatMap((page) => page.locales)).toHaveLength(35);
+});
+
+it("keeps both exact-fit experiment routes out of the publication set", () => {
+  const key = "resize-and-compress-image";
+  expect(SITE_PAGES.find((page) => page.key === key)).toEqual({
+    key,
+    slug: key,
+    isTool: true,
+    indexable: false,
+    locales: ["en", "ja"],
+  });
+  expect(getLocalesForPage(key)).toEqual(["en", "ja"]);
+  expect(getToolDefinition(key).indexable).toBe(false);
+  expect(SITE_PAGES.filter((page) => page.indexable).flatMap((page) => page.locales)).toHaveLength(
+    25,
+  );
 });

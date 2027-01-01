@@ -3,18 +3,12 @@ import type {
   TargetFitWorkerRequestMessage,
   TargetFitWorkerResultMessage,
 } from "./target-fit.worker";
-import type { FitMode, TargetFitOutcome } from "./target-fit-types";
-import type { RasterBackgroundColor } from "./raster-convert-types";
+import type { TargetFitOutcome, TargetFitRequest } from "./target-fit-types";
 
-export interface TargetFitTask {
+export interface TargetFitTask extends TargetFitRequest {
   id: string;
   buffer: ArrayBuffer;
   sourceFormat: TargetFitSourceFormat;
-  targetWidth: number;
-  targetHeight: number;
-  maxBytes: number;
-  fitMode: FitMode;
-  background: RasterBackgroundColor;
 }
 
 /**
@@ -36,6 +30,8 @@ export interface TargetFitWorkerLike {
     listener: (event: MessageEvent<TargetFitWorkerResultMessage>) => void,
   ): void;
   terminate(): void;
+  onerror?: Worker["onerror"];
+  onmessageerror?: Worker["onmessageerror"];
 }
 
 export interface TargetFitClient {
@@ -77,9 +73,11 @@ interface QueueEntry {
  */
 export function createTargetFitClient(
   createWorker: () => TargetFitWorkerLike = defaultCreateWorker,
+  watchdogMs?: number,
 ): TargetFitClient {
   let worker: TargetFitWorkerLike | null = null;
   let generation = 0;
+  let sequence = 0;
   let activeEntry: QueueEntry | null = null;
   const pendingQueue: QueueEntry[] = [];
 
@@ -91,69 +89,103 @@ export function createTargetFitClient(
     return { worker, generation };
   }
 
+  let cleanActive: (() => void) | undefined;
+
+  function resetWorker(): void {
+    const current = worker;
+    worker = null;
+    generation += 1;
+    current?.terminate();
+  }
+
   function processNext(): void {
-    if (activeEntry) return; // 同時実行は常に1件まで
+    if (activeEntry) return; // only one request at a time
     const next = pendingQueue.shift();
     if (!next) return;
-
     activeEntry = next;
-    const { worker: currentWorker, generation: currentGeneration } = ensureWorker();
-    next.onStart?.();
+    // Keep the item ID for cancellation, but quarantine late or duplicated replies for a retried item.
+    const wireId = watchdogMs === undefined ? next.task.id : `fit-task-${++sequence}`;
+    let currentWorker: TargetFitWorkerLike;
+    let currentGeneration: number;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const onMessage = (event: MessageEvent<TargetFitWorkerResultMessage>) => {
-      // Worker参照または世代が現在のものと異なる場合、古いWorkerからの遅延結果として無視する
-      if (worker !== currentWorker || generation !== currentGeneration) return;
-      if (!activeEntry || activeEntry.task.id !== event.data.id) return;
-
-      currentWorker.removeEventListener("message", onMessage);
-      const entry = activeEntry;
+    const finish = (outcome: TargetFitClientOutcome, reset = false) => {
+      if (activeEntry !== next) return;
+      const cleanup = cleanActive;
+      cleanActive = undefined;
       activeEntry = null;
-
-      const data = event.data;
-      if (data.status === "done") {
-        entry.resolve({
-          status: "done",
-          candidate: data.candidate,
-          encodeCount: data.encodeCount,
-          elapsedMs: data.elapsedMs,
-        });
-      } else if (data.status === "unreachable") {
-        entry.resolve({
-          status: "unreachable",
-          bestCandidate: data.bestCandidate,
-          encodeCount: data.encodeCount,
-          elapsedMs: data.elapsedMs,
-        });
-      } else if (data.status === "unsupported-animation") {
-        entry.resolve({ status: "unsupported-animation" });
-      } else if (data.status === "unsafe-dimensions") {
-        entry.resolve({ status: "unsafe-dimensions" });
-      } else if (data.status === "invalid-request") {
-        entry.resolve({ status: "invalid-request" });
-      } else if (data.status === "unsupported-encoder") {
-        entry.resolve({ status: "unsupported-encoder" });
-      } else if (data.status === "timeout") {
-        entry.resolve({ status: "timeout" });
-      } else {
-        entry.resolve({ status: "error", message: data.message });
-      }
+      cleanup?.();
+      if (reset) resetWorker();
+      next.resolve(outcome);
       processNext();
     };
 
-    currentWorker.addEventListener("message", onMessage);
-    currentWorker.postMessage(
-      {
-        id: next.task.id,
-        buffer: next.task.buffer,
-        sourceFormat: next.task.sourceFormat,
-        targetWidth: next.task.targetWidth,
-        targetHeight: next.task.targetHeight,
-        maxBytes: next.task.maxBytes,
-        fitMode: next.task.fitMode,
-        background: next.task.background,
-      },
-      [next.task.buffer],
-    );
+    const onMessage = (event: MessageEvent<TargetFitWorkerResultMessage>) => {
+      if (worker !== currentWorker || generation !== currentGeneration || activeEntry !== next)
+        return;
+      const data = event.data;
+      if (!data || data.id !== wireId) return;
+      if (data.type !== "result") {
+        finish({ status: "error", message: "Unexpected worker response" }, true);
+        return;
+      }
+      switch (data.status) {
+        case "done":
+          finish({
+            status: "done",
+            candidate: data.candidate,
+            encodeCount: data.encodeCount,
+            elapsedMs: data.elapsedMs,
+          });
+          break;
+        case "unreachable":
+          finish({
+            status: "unreachable",
+            bestCandidate: data.bestCandidate,
+            encodeCount: data.encodeCount,
+            elapsedMs: data.elapsedMs,
+          });
+          break;
+        case "unsupported-animation":
+        case "unsafe-dimensions":
+        case "invalid-request":
+        case "approval-mismatch":
+        case "unsupported-encoder":
+        case "timeout":
+          finish({ status: data.status }, watchdogMs !== undefined && data.status === "timeout");
+          break;
+        default:
+          finish({ status: "error", message: data.message });
+      }
+    };
+
+    try {
+      ({ worker: currentWorker, generation: currentGeneration } = ensureWorker());
+      cleanActive = () => {
+        clearTimeout(timer);
+        currentWorker.removeEventListener("message", onMessage);
+        if (watchdogMs !== undefined) {
+          currentWorker.onerror = null;
+          currentWorker.onmessageerror = null;
+        }
+      };
+      next.onStart?.();
+      if (activeEntry !== next) return;
+      if (watchdogMs !== undefined) {
+        const fail = () => {
+          if (worker === currentWorker && generation === currentGeneration) {
+            finish({ status: "error", message: "Image worker failed" }, true);
+          }
+        };
+        currentWorker.onerror = fail;
+        currentWorker.onmessageerror = fail;
+        timer = setTimeout(() => finish({ status: "timeout" }, true), watchdogMs);
+      }
+      currentWorker.addEventListener("message", onMessage);
+      currentWorker.postMessage({ ...next.task, id: wireId }, [next.task.buffer]);
+    } catch {
+      finish({ status: "error", message: "Image worker could not start" }, true);
+    }
   }
 
   function enqueue(
@@ -178,10 +210,9 @@ export function createTargetFitClient(
       const entry = activeEntry;
       activeEntry = null;
       entry.resolve({ status: "cancelled" });
-      if (worker) {
-        worker.terminate();
-        worker = null;
-      }
+      cleanActive?.();
+      cleanActive = undefined;
+      resetWorker();
       processNext();
       return true;
     }
@@ -199,10 +230,9 @@ export function createTargetFitClient(
       activeEntry = null;
       entry.resolve({ status: "cancelled" });
     }
-    if (worker) {
-      worker.terminate();
-      worker = null;
-    }
+    cleanActive?.();
+    cleanActive = undefined;
+    resetWorker();
   }
 
   function destroy(): void {

@@ -767,5 +767,74 @@ export const ja: JapanesePageContent = {
       popularSizesHeading: POPULAR_SIZES_HEADING,
       popularSizesLinks: [],
     },
+    "resize-and-compress-image": {
+      intro: [
+        {
+          type: "text",
+          text: "提出フォームや納品指示に寸法や容量条件があるときに。幅・高さの厳密指定と、縦横比を維持する寸法上限を選べます。容量の上限または範囲を指定し、JPG・PNG・WebPの実ファイルを確認して保存できます。",
+        },
+      ],
+      featuresHeading: FEATURES_HEADING,
+      features: [
+        "厳密な幅・高さ、または幅・高さの片方もしくは両方の上限をpxで指定し、容量の上限と任意の下限をKBまたはMBで設定します。",
+        "元画像全体を収めます。厳密指定で余白や拡大が必要なら事前に確認し、上限指定では縦横比を保ち、拡大も余白も加えません。",
+        "出力ファイルの幅、高さ、容量、形式を別々に実測して表示します。",
+      ],
+      howToHeading: HOW_TO_HEADING,
+      howToSteps: [
+        "提出先の案内で必要なピクセル寸法、容量上限、ファイル形式を確認します。",
+        "JPEG・HEIC・静止PNG・静止WebPを選び、寸法の指定方法と容量上限を入力します。寸法の上限は片側だけでも指定できます。容量は「以下」「未満」を選び、必要に応じて下限と出力形式を設定します。",
+        "余白や拡大の案内が表示されたら、提出条件と照らして許可するか判断します。",
+        "処理後に各条件の判定と見た目を確認します。容量範囲外の候補は提出に使用しないでください。",
+      ],
+      limitationsHeading: LIMITATIONS_HEADING,
+      limitations: [
+        "入力は1枚50 MiBまでのJPEG・HEIC・静止PNG・静止WebPです。アニメーションPNG・WebPは処理できません。",
+        "幅・高さは各1〜8,000 pxかつ安全な総画素数の範囲内、容量の上限・下限は1〜50,000,000 Bの整数です。切り抜きには対応していません。",
+        "寸法を固定し、JPG・WebPでは限られた品質候補を試します。PNGは調整後の画素を可逆圧縮します。すべての容量範囲を満たせるとは限りません。",
+        "画像の内容、背景、加工可否など、提出先の他の要件も確認してください。判定は提出先での受理を保証するものではありません。",
+      ],
+      technicalNote: [],
+      specsHeading: SPECS_HEADING,
+      specs: [],
+      privacyHeading: PRIVACY_HEADING,
+      privacyNote: "選択した画像は端末上で処理され、LimiFileのサーバーにはアップロードされません。",
+      faqHeading: FAQ_HEADING,
+      faq: [
+        {
+          question: "「100 KB以下」と幅・高さの指定がある場合は？",
+          answer:
+            "両方のピクセル寸法と100 KBを入力します。このツールでは100 KB＝100,000 Bで、ちょうど100,000 Bも上限内です。ちょうど100 KBを含めない場合は「未満」を選びます。必要なら下限も入力できます。",
+        },
+        {
+          question: "縦長の写真を正方形にすると、上下が切れますか？",
+          answer:
+            "切り抜きません。縦横比を保って中央に配置し、空いた部分を白い余白にします。必要な余白は処理前に表示します。",
+        },
+        {
+          question: "透過PNGやWebPは使えますか？",
+          answer:
+            "静止PNG・WebPは使えます。JPGでは透明部分が白になり、PNG・WebPは透明部分を保ちます。同意した余白自体は白です。アニメーションPNG・WebPは処理できません。",
+        },
+        {
+          question: "指定した容量に収まらないときは？",
+          answer:
+            "指定または算出した出力寸法は変えません。試した範囲で条件を満たせなかった場合は、確認用候補に容量の不足または超過を表示します。容量を増やすためのデータ追加は行いません。",
+        },
+        {
+          question: "すべての条件を満たせば、提出先でも受理されますか？",
+          answer:
+            "受理の保証はありません。被写体、背景、加工の許否などは判定しないため、提出先の案内も確認してください。",
+        },
+      ],
+      relatedHeading: RELATED_HEADING,
+      relatedLinks: [
+        { page: "compress-image", label: "寸法指定なしで容量を目指す" },
+        { page: "heic-to-jpg", label: "iPhoneのHEICを先にJPGに変換" },
+        { page: "compress-png", label: "PNGのまま圧縮する" },
+      ],
+      popularSizesHeading: POPULAR_SIZES_HEADING,
+      popularSizesLinks: [],
+    },
   },
 };
